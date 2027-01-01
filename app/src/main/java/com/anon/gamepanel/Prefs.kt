@@ -14,6 +14,7 @@ object Prefs {
     private const val KEY_PANEL_RUNNING = "panel_running"
     private const val KEY_SESSION_PKG = "session_pkg"
     private const val KEY_SESSION_START = "session_start"
+    private const val KEY_CHECKLIST = "checklist"
 
     const val DEFAULT_PIN = "1297"
 
@@ -82,4 +83,10 @@ object Prefs {
 
     fun setSessionStart(ctx: Context, t: Long) =
         ctx.getSharedPreferences(NAME, 0).edit().putLong(KEY_SESSION_START, t).apply()
+
+    fun getChecklist(ctx: Context): String =
+        ctx.getSharedPreferences(NAME, 0).getString(KEY_CHECKLIST, "") ?: ""
+
+    fun setChecklist(ctx: Context, value: String) =
+        ctx.getSharedPreferences(NAME, 0).edit().putString(KEY_CHECKLIST, value).apply()
 }

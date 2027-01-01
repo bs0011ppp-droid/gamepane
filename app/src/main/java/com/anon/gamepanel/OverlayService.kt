@@ -6,7 +6,6 @@ import android.content.*
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
@@ -273,8 +272,12 @@ class OverlayService : Service() {
             setTextColor(p.textDim)
         })
         optCol.addView(TextView(this).apply {
-            val display = getSystemService(WINDOW_SERVICE) as WindowManager
-            val hz = try { String.format("%.0f Гц", display.defaultDisplay.refreshRate) } catch (e: Exception) { "н/д" }
+            val wmLocal = getSystemService(WINDOW_SERVICE) as WindowManager
+            val hz = try {
+                String.format("%.0f Гц", wmLocal.defaultDisplay.refreshRate)
+            } catch (e: Exception) {
+                "н/д"
+            }
             text = "Экран: $hz"
             textSize = 11f
             setTextColor(p.textDim)
@@ -297,4 +300,127 @@ class OverlayService : Service() {
             gravity = Gravity.CENTER
             setTextColor(p.accent)
             background = cardBg(p)
-            setPadding(dp(8), dp(8), dp
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(4)
+            }
+            setOnClickListener { openPanel() }
+        })
+        btnRow.addView(TextView(this).apply {
+            text = "Остановить"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFEF4444.toInt())
+            background = cardBg(p)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { closePanel() }
+        })
+        root.addView(btnRow)
+
+        val lp = WindowManager.LayoutParams(
+            dp(300),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            x = -dp(300)
+            y = 0
+        }
+
+        panelView = root
+        wm.addView(root, lp)
+
+        ObjectAnimator.ofInt(lp, "x", -dp(300), dp(56)).apply {
+            duration = 180
+            start()
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (panelView != null) wm.updateViewLayout(root, lp)
+                }
+            })
+        }.start()
+    }
+
+    private fun overlayCard(p: Theme.Palette, icon: String, title: String, value: String): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = cardBg(p)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) }
+        }
+        row.addView(TextView(this).apply {
+            text = icon
+            textSize = 18f
+            setTextColor(p.accent)
+            width = dp(28)
+        })
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        col.addView(TextView(this).apply {
+            text = title
+            textSize = 11f
+            setTextColor(p.accent)
+        })
+        col.addView(TextView(this).apply {
+            text = value
+            textSize = 13f
+            setTextColor(p.text)
+        })
+        row.addView(col)
+        row.addView(TextView(this).apply {
+            text = "›"
+            textSize = 16f
+            setTextColor(p.accent)
+            setPadding(dp(4), 0, 0, 0)
+        })
+        return row
+    }
+
+    private fun batteryInfoShort(): String {
+        val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
+        val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+        val temp = if (tempTenths > 0) String.format("%.1f°C", tempTenths / 10f) else "н/д"
+        return "$level% · $temp"
+    }
+
+    private fun systemInfoShort(): String {
+        val wmLocal = getSystemService(WINDOW_SERVICE) as WindowManager
+        val hz = try {
+            String.format("%.0f Гц", wmLocal.defaultDisplay.refreshRate)
+        } catch (e: Exception) {
+            "н/д"
+        }
+        return "Экран: $hz"
+    }
+
+    private fun closePanel() {
+        panelView?.let { wm.removeView(it) }
+        panelView = null
+        refreshChip()
+    }
+
+    private fun togglePanel() {
+        if (panelView != null) closePanel() else openPanel()
+    }
+
+    override fun onDestroy() {
+        Prefs.setPanelRunning(this, false)
+        super.onDestroy()
+        if (::chipView.isInitialized) wm.removeView(chipView)
+        panelView?.let { wm.removeView(it) }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}

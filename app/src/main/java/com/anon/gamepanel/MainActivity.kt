@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
-                Toast.makeText(this, "Панель запущена. Кнопка ≡ слева.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Панель запущена. Кнопка ≡ слева.", Toast.LENGTH_LONG).show()
             }
         })
 

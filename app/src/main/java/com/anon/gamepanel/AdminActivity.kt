@@ -12,6 +12,8 @@ class AdminActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
     private val db by lazy { Db(this) }
 
+    private val categories = arrayOf("Моды", "Гайды", "Новости", "Каналы", "Софт", "Прочее")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = "Админка"
@@ -42,8 +44,12 @@ class AdminActivity : AppCompatActivity() {
             setOnClickListener { editLink(null) }
         })
         addView(Button(this@AdminActivity).apply {
-            text = "Цвет"
-            setOnClickListener { pickColor() }
+            text = "Тема"
+            setOnClickListener { pickTheme() }
+        })
+        addView(Button(this@AdminActivity).apply {
+            text = "Прозрачность"
+            setOnClickListener { pickAlpha() }
         })
         addView(Button(this@AdminActivity).apply {
             text = "PIN"
@@ -60,7 +66,7 @@ class AdminActivity : AppCompatActivity() {
         }
         all.forEach { link ->
             list.addView(TextView(this).apply {
-                text = "[${link.packageName}] ${link.title}\n${link.url}\n"
+                text = "[${link.packageName}] ${link.title}\n${link.category} · ${link.url}\n"
                 textSize = 14f
                 setPadding(0, 16, 0, 16)
                 setOnClickListener { editLink(link) }
@@ -73,10 +79,12 @@ class AdminActivity : AppCompatActivity() {
         val title = EditText(this).apply { hint = "Название"; setText(existing?.title ?: "") }
         val url = EditText(this).apply { hint = "URL"; setText(existing?.url ?: "") }
         val note = EditText(this).apply { hint = "Заметка (необяз.)"; setText(existing?.note ?: "") }
+        val cat = EditText(this).apply { hint = "Категория"; setText(existing?.category ?: "Прочее") }
+
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 16, 32, 16)
-            addView(pkg); addView(title); addView(url); addView(note)
+            addView(pkg); addView(title); addView(url); addView(note); addView(cat)
         }
 
         AlertDialog.Builder(this)
@@ -86,9 +94,10 @@ class AdminActivity : AppCompatActivity() {
                 val p = pkg.text.toString().ifBlank { "*" }
                 val t = title.text.toString()
                 val u = url.text.toString()
+                val c = cat.text.toString().ifBlank { "Прочее" }
                 if (t.isBlank() || u.isBlank()) return@setPositiveButton
-                if (existing == null) db.insert(GameLink(packageName = p, title = t, url = u, note = note.text.toString()))
-                else db.update(existing.copy(packageName = p, title = t, url = u, note = note.text.toString()))
+                if (existing == null) db.insert(GameLink(packageName = p, title = t, url = u, note = note.text.toString(), category = c))
+                else db.update(existing.copy(packageName = p, title = t, url = u, note = note.text.toString(), category = c))
                 refresh()
             }
             .setNeutralButton(if (existing != null) "Удалить" else "Отмена") { _, _ ->
@@ -97,39 +106,61 @@ class AdminActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun pickColor() {
-        val colors = intArrayOf(
-            0xFF1E1E2E.toInt(), 0xFF2E1E1E.toInt(), 0xFF1E2E1E.toInt(),
-            0xFF1E1E4A.toInt(), 0xFF000000.toInt(), 0xFF8B0000.toInt(),
-            0xFF006400.toInt(), 0xFF4B0082.toInt(), 0xFFFF8C00.toInt(),
-            0xFFFFFFFF.toInt()
-        )
-        val names = arrayOf("Тёмный","Красный тёмн","Зелёный тёмн","Синий тёмн",
-            "Чёрный","Бордо","Тёмно-зел","Индиго","Оранжевый","Белый")
-
+    private fun pickTheme() {
+        val names = arrayOf("Голубая (Cyan)", "Фиолетовая (Purple)", "Зелёная (Green)", "Свой HEX")
         AlertDialog.Builder(this)
-            .setTitle("Цвет панели")
-            .setItems(names) { _, i -> Prefs.setColor(this, colors[i]); Toast.makeText(this, "Цвет сохранён", Toast.LENGTH_SHORT).show() }
-            .setNeutralButton("Свой HEX") { _, _ -> customHex() }
+            .setTitle("Тема")
+            .setItems(names) { _, i ->
+                when (i) {
+                    0 -> Prefs.setTheme(this, Prefs.THEME_CYAN)
+                    1 -> Prefs.setTheme(this, Prefs.THEME_PURPLE)
+                    2 -> Prefs.setTheme(this, Prefs.THEME_GREEN)
+                    3 -> customAccent()
+                }
+                Toast.makeText(this, "Тема сохранена", Toast.LENGTH_SHORT).show()
+            }
             .show()
     }
 
-    private fun customHex() {
+    private fun customAccent() {
         val input = EditText(this).apply {
             hint = "#RRGGBB"
-            setText(String.format("#%06X", Prefs.getColor(this@AdminActivity) and 0xFFFFFF))
+            setText(String.format("#%06X", Prefs.getCustomAccent(this@AdminActivity) and 0xFFFFFF))
         }
         AlertDialog.Builder(this)
-            .setTitle("Свой цвет")
+            .setTitle("Свой цвет акцента")
             .setView(input)
             .setPositiveButton("OK") { _, _ ->
                 try {
                     val hex = input.text.toString().trim().removePrefix("#")
-                    Prefs.setColor(this, Color.parseColor("#$hex"))
+                    Prefs.setCustomAccent(this, Color.parseColor("#$hex"))
+                    Prefs.setTheme(this, Prefs.THEME_CUSTOM)
                     Toast.makeText(this, "Цвет сохранён", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Неверный HEX", Toast.LENGTH_SHORT).show()
                 }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun pickAlpha() {
+        val current = Prefs.getPanelAlpha(this)
+        val seek = SeekBar(this).apply {
+            max = 155
+            progress = (current - 100).coerceIn(0, 155)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 16, 32, 16)
+            addView(seek)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Прозрачность панели (${current})")
+            .setView(box)
+            .setPositiveButton("OK") { _, _ ->
+                Prefs.setPanelAlpha(this, 100 + seek.progress)
+                Toast.makeText(this, "Прозрачность сохранена", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Отмена", null)
             .show()

@@ -11,6 +11,7 @@ object Prefs {
     private const val KEY_ALPHA = "panel_alpha"
     private const val KEY_PANEL_COLOR = "panel_bg_color"
     private const val KEY_GEAR_COLOR = "gear_color"
+    private const val KEY_PANEL_RUNNING = "panel_running"
 
     const val DEFAULT_PIN = "1297"
 
@@ -49,17 +50,21 @@ object Prefs {
     fun setPanelAlpha(ctx: Context, alpha: Int) =
         ctx.getSharedPreferences(NAME, 0).edit().putInt(KEY_ALPHA, alpha).apply()
 
-    // Отдельный цвет фона панели (0 = использовать цвет темы)
     fun getPanelColor(ctx: Context): Int =
         ctx.getSharedPreferences(NAME, 0).getInt(KEY_PANEL_COLOR, 0)
 
     fun setPanelColor(ctx: Context, color: Int) =
         ctx.getSharedPreferences(NAME, 0).edit().putInt(KEY_PANEL_COLOR, color).apply()
 
-    // Цвет шестерёнки (0 = использовать акцент темы)
     fun getGearColor(ctx: Context): Int =
         ctx.getSharedPreferences(NAME, 0).getInt(KEY_GEAR_COLOR, 0)
 
     fun setGearColor(ctx: Context, color: Int) =
         ctx.getSharedPreferences(NAME, 0).edit().putInt(KEY_GEAR_COLOR, color).apply()
+
+    fun isPanelRunning(ctx: Context): Boolean =
+        ctx.getSharedPreferences(NAME, 0).getBoolean(KEY_PANEL_RUNNING, false)
+
+    fun setPanelRunning(ctx: Context, running: Boolean) =
+        ctx.getSharedPreferences(NAME, 0).edit().putBoolean(KEY_PANEL_RUNNING, running).apply()
 }

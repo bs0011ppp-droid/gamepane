@@ -1,15 +1,24 @@
 package com.anon.gamepanel
 
+import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.widget.*
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var root: LinearLayout
+
+    private val paletteColors = intArrayOf(
+        0xFFFFFFFF.toInt(), 0xFFE6E6E6.toInt(), 0xFF22D3EE.toInt(), 0xFFA855F7.toInt(),
+        0xFF22C55E.toInt(), 0xFFEF4444.toInt(), 0xFFF59E0B.toInt(), 0xFF3B82F6.toInt(),
+        0xFFEC4899.toInt(), 0xFF0F1620.toInt()
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,9 +53,9 @@ class SettingsActivity : AppCompatActivity() {
         })
 
         root.addView(button(p, "🎨 Тема") { pickTheme() })
-        root.addView(button(p, "🖌 Свой цвет акцента") { customAccent() })
-        root.addView(button(p, "🧱 Цвет панели") { pickPanelColor() })
-        root.addView(button(p, "⚙ Цвет шестерёнки") { pickGearColor() })
+        root.addView(button(p, "🖌 Свой цвет акцента") { pickAccentPalette() })
+        root.addView(button(p, "🧱 Цвет панели") { pickColor("Цвет панели") { c -> Prefs.setPanelColor(this, c); restartOverlay(); buildUi() } })
+        root.addView(button(p, "⚙ Цвет шестерёнки") { pickColor("Цвет шестерёнки") { c -> Prefs.setGearColor(this, c); buildUi() } })
         root.addView(button(p, "🫥 Прозрачность панели") { pickAlpha() })
 
         setContentView(root)
@@ -65,118 +74,185 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun themedDialog(title: String): Pair<Dialog, LinearLayout> {
+        val p = Theme.palette(this)
+        val dialog = Dialog(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = gradBg(p.cardBg, p.bg, p.accent, 20)
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+        }
+        box.addView(TextView(this).apply {
+            text = title
+            textSize = 18f
+            setTextColor(p.accent)
+            setPadding(0, 0, 0, dp(12))
+        })
+        dialog.setContentView(box)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.88).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        return Pair(dialog, box)
+    }
+
     private fun pickTheme() {
-        val names = arrayOf("Голубая", "Фиолетовая", "Зелёная", "Свой HEX")
-        AlertDialog.Builder(this)
-            .setTitle("Тема")
-            .setItems(names) { _, i ->
-                when (i) {
-                    0 -> Prefs.setTheme(this, Prefs.THEME_CYAN)
-                    1 -> Prefs.setTheme(this, Prefs.THEME_PURPLE)
-                    2 -> Prefs.setTheme(this, Prefs.THEME_GREEN)
-                    3 -> customAccent()
+        val p = Theme.palette(this)
+        val (dialog, box) = themedDialog("Тема")
+        val names = arrayOf("Голубая", "Фиолетовая", "Зелёная", "Серая (моно)", "Свой HEX")
+        names.forEachIndexed { i, name ->
+            box.addView(TextView(this).apply {
+                text = name
+                textSize = 16f
+                setTextColor(p.text)
+                setPadding(0, dp(10), 0, dp(10))
+                setOnClickListener {
+                    when (i) {
+                        0 -> Prefs.setTheme(this, Prefs.THEME_CYAN)
+                        1 -> Prefs.setTheme(this, Prefs.THEME_PURPLE)
+                        2 -> Prefs.setTheme(this, Prefs.THEME_GREEN)
+                        3 -> Prefs.setTheme(this, Prefs.THEME_GRAY)
+                        4 -> { dialog.dismiss(); customAccent(); return@setOnClickListener }
+                    }
+                    restartOverlay()
+                    dialog.dismiss()
+                    buildUi()
                 }
-                restartOverlay()
-                buildUi()
+            })
+        }
+        dialog.show()
+    }
+
+    private fun pickAccentPalette() {
+        val p = Theme.palette(this)
+        val (dialog, box) = themedDialog("Цвет акцента")
+        box.addView(paletteRow(p) { c ->
+            Prefs.setCustomAccent(this, c)
+            Prefs.setTheme(this, Prefs.THEME_CUSTOM)
+            restartOverlay()
+            dialog.dismiss()
+            buildUi()
+        })
+        box.addView(TextView(this).apply {
+            text = "Свой HEX"
+            textSize = 14f
+            setTextColor(p.accent)
+            setPadding(0, dp(12), 0, 0)
+            setOnClickListener { dialog.dismiss(); customAccent() }
+        })
+        dialog.show()
+    }
+
+    private fun pickColor(title: String, onPick: (Int) -> Unit) {
+        val p = Theme.palette(this)
+        val (dialog, box) = themedDialog(title)
+        box.addView(paletteRow(p) { c ->
+            onPick(c)
+            dialog.dismiss()
+        })
+        box.addView(TextView(this).apply {
+            text = "По теме"
+            textSize = 14f
+            setTextColor(p.accent)
+            setPadding(0, dp(12), 0, 0)
+            setOnClickListener { onPick(0); dialog.dismiss() }
+        })
+        dialog.show()
+    }
+
+    private fun paletteRow(p: Theme.Palette, onPick: (Int) -> Unit): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        paletteColors.forEach { c ->
+            val v = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                    marginEnd = dp(5)
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(7).toFloat()
+                    setColor(c)
+                    setStroke(dp(2), p.accent)
+                }
+                setOnClickListener { onPick(c) }
             }
-            .show()
+            row.addView(v)
+        }
+        return row
     }
 
     private fun customAccent() {
+        val p = Theme.palette(this)
+        val (dialog, box) = themedDialog("Свой цвет акцента")
         val input = EditText(this).apply {
             hint = "#RRGGBB"
+            setTextColor(p.text)
+            setHintTextColor(p.textDim)
             setText(String.format("#%06X", Prefs.getCustomAccent(this@SettingsActivity) and 0xFFFFFF))
         }
-        AlertDialog.Builder(this)
-            .setTitle("Свой цвет акцента")
-            .setView(input)
-            .setPositiveButton("OK") { _, _ ->
+        box.addView(input)
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        btnRow.addView(TextView(this).apply {
+            text = "ОТМЕНА"
+            setTextColor(p.accent)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setOnClickListener { dialog.dismiss() }
+        })
+        btnRow.addView(TextView(this).apply {
+            text = "ОК"
+            setTextColor(p.accent)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setOnClickListener {
                 try {
                     val hex = input.text.toString().trim().removePrefix("#")
                     Prefs.setCustomAccent(this, Color.parseColor("#$hex"))
                     Prefs.setTheme(this, Prefs.THEME_CUSTOM)
                     restartOverlay()
+                    dialog.dismiss()
                     buildUi()
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Неверный HEX", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SettingsActivity, "Неверный HEX", Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
-    private fun pickPanelColor() {
-        val input = EditText(this).apply {
-            hint = "#RRGGBB (0 — по теме)"
-            val c = Prefs.getPanelColor(this@SettingsActivity)
-            setText(if (c == 0) "0" else String.format("#%06X", c and 0xFFFFFF))
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Цвет фона панели")
-            .setView(input)
-            .setPositiveButton("OK") { _, _ ->
-                try {
-                    val s = input.text.toString().trim()
-                    if (s == "0") Prefs.setPanelColor(this, 0)
-                    else Prefs.setPanelColor(this, Color.parseColor("#" + s.removePrefix("#")))
-                    restartOverlay()
-                    buildUi()
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Неверный HEX", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
-    private fun pickGearColor() {
-        val input = EditText(this).apply {
-            hint = "#RRGGBB (0 — по теме)"
-            val c = Prefs.getGearColor(this@SettingsActivity)
-            setText(if (c == 0) "0" else String.format("#%06X", c and 0xFFFFFF))
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Цвет шестерёнки")
-            .setView(input)
-            .setPositiveButton("OK") { _, _ ->
-                try {
-                    val s = input.text.toString().trim()
-                    if (s == "0") Prefs.setGearColor(this, 0)
-                    else Prefs.setGearColor(this, Color.parseColor("#" + s.removePrefix("#")))
-                    buildUi()
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Неверный HEX", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
+        })
+        box.addView(btnRow)
+        dialog.show()
     }
 
     private fun pickAlpha() {
+        val p = Theme.palette(this)
         val current = Prefs.getPanelAlpha(this)
+        val (dialog, box) = themedDialog("Прозрачность панели ($current)")
         val seek = SeekBar(this).apply {
             max = 155
             progress = (current - 100).coerceIn(0, 155)
         }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            addView(seek)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Прозрачность панели (${current})")
-            .setView(box)
-            .setPositiveButton("OK") { _, _ ->
+        box.addView(seek)
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        btnRow.addView(TextView(this).apply {
+            text = "ОТМЕНА"
+            setTextColor(p.accent)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setOnClickListener { dialog.dismiss() }
+        })
+        btnRow.addView(TextView(this).apply {
+            text = "ОК"
+            setTextColor(p.accent)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setOnClickListener {
                 Prefs.setPanelAlpha(this, 100 + seek.progress)
                 restartOverlay()
+                dialog.dismiss()
                 buildUi()
             }
-            .setNegativeButton("Отмена", null)
-            .show()
+        })
+        box.addView(btnRow)
+        dialog.show()
     }
 
     private fun restartOverlay() {
-        // чтобы панель перечитала тему/цвета/прозрачность
         try {
             stopService(android.content.Intent(this, OverlayService::class.java))
         } catch (e: Exception) {

@@ -44,11 +44,11 @@ class MainActivity : AppCompatActivity() {
         root.addView(Button(this).apply {
             text = "3. Запустить панель"
             setOnClickListener {
-                if (!Settings.canDrawOverlays(this)) {
-                    Toast.makeText(this, "Сначала разреши overlay", Toast.LENGTH_SHORT).show()
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    Toast.makeText(this@MainActivity, "Сначала разреши overlay", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                startForegroundService(Intent(this, OverlayService::class.java))
+                startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
                 Toast.makeText(this, "Панель запущена. Кнопка ≡ слева.", Toast.LENGTH_LONG).show()
             }
         })
@@ -63,7 +63,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(Button(this).apply {
             text = "Остановить панель"
             setOnClickListener {
-                stopService(Intent(this, OverlayService::class.java))
+                stopService(Intent(this@MainActivity, OverlayService::class.java))
             }
         })
 

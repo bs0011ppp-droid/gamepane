@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,7 +24,6 @@ import java.net.Socket
 class MainActivity : AppCompatActivity() {
 
     private lateinit var root: LinearLayout
-    private lateinit var deviceCard: TextView
     private lateinit var systemCard: TextView
     private val detector by lazy { GameDetector(this) }
     private val db by lazy { Db(this) }
@@ -92,23 +92,27 @@ class MainActivity : AppCompatActivity() {
         root.addView(card(p, "🧩 ${if (inGame) "Моды для этой игры" else "Общие моды"}", "Найдено: ${links.size}"))
 
         root.addView(card(p, "📱 Устройство", deviceInfo()))
-        val sysText = systemInfo()
-        root.addView(card(p, "📶 Система", sysText))
+
+        systemCard = TextView(this).apply {
+            text = systemInfo()
+            textSize = 16f
+            setTextColor(p.text)
+            setPadding(0, dp(4), 0, 0)
+        }
+        root.addView(cardView(p, "📶 Система", systemCard))
 
         root.addView(button(p, "🚀 Запустить панель", p.accentDim, p.accent) {
             if (!Settings.canDrawOverlays(this@MainActivity)) {
                 Toast.makeText(this@MainActivity, "Разреши показ поверх других окон", Toast.LENGTH_SHORT).show()
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:$packageName")))
-                return@setOnClickListener
-            }
-            if (!hasUsageStats()) {
+            } else if (!hasUsageStats()) {
                 Toast.makeText(this@MainActivity, "Разреши доступ к статистике", Toast.LENGTH_SHORT).show()
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                return@setOnClickListener
+            } else {
+                startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
+                Toast.makeText(this@MainActivity, "Панель запущена. Язычок слева.", Toast.LENGTH_LONG).show()
             }
-            startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
-            Toast.makeText(this@MainActivity, "Панель запущена. Язычок слева.", Toast.LENGTH_LONG).show()
         })
         root.addView(button(p, "⚙️ Открыть админку", 0xFF2A1B3D.toInt(), 0xFFA855F7.toInt()) {
             startActivity(Intent(this@MainActivity, AdminActivity::class.java))
@@ -123,11 +127,7 @@ class MainActivity : AppCompatActivity() {
     private fun deviceLine(): String = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
 
     private fun deviceInfo(): String {
-        val brand = Build.MANUFACTURER
-        val model = Build.MODEL
-        val rel = Build.VERSION.RELEASE
-        val sdk = Build.VERSION.SDK_INT
-        return "$brand $model\nAndroid $rel (API $sdk)"
+        return "${Build.MANUFACTURER} ${Build.MODEL}\nAndroid ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
     }
 
     private fun systemInfo(): String {
@@ -140,8 +140,7 @@ class MainActivity : AppCompatActivity() {
 
         val hz = try {
             val display = windowManager.defaultDisplay
-            val rate = display.refreshRate
-            String.format("%.0f Гц", rate)
+            String.format("%.0f Гц", display.refreshRate)
         } catch (e: Exception) {
             "н/д"
         }
@@ -162,23 +161,25 @@ class MainActivity : AppCompatActivity() {
                 -1L
             }
             runOnUiThread {
-                val sys = findViewById<TextView>(android.R.id.content)
-                val text = if (ms >= 0) "Пинг: ${ms} мс" else "Пинг: н/д"
-                val root = window.decorView.findViewById<LinearLayout>(android.R.id.content)
-                addPingToSystemCard(text)
+                if (::systemCard.isInitialized) {
+                    val text = if (ms >= 0) "Пинг: ${ms} мс" else "Пинг: н/д"
+                    systemCard.text = "${systemInfo()}\n$text"
+                }
             }
         }.start()
     }
 
-    private fun addPingToSystemCard(text: String) {
-        val content = window.decorView.findViewById<ViewGroup>(android.R.id.content)
-        val container = content.getChildAt(0) as? LinearLayout ?: return
-        val sysCard = container.findViewWithTag<TextView>("sys_card") ?: return
-        val base = systemInfo()
-        sysCard.text = "$base\n$text"
+    private fun card(p: Theme.Palette, title: String, value: String): LinearLayout {
+        val valueView = TextView(this).apply {
+            text = value
+            textSize = 16f
+            setTextColor(p.text)
+            setPadding(0, dp(4), 0, 0)
+        }
+        return cardView(p, title, valueView)
     }
 
-    private fun card(p: Theme.Palette, title: String, value: String): LinearLayout {
+    private fun cardView(p: Theme.Palette, title: String, valueView: TextView): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = gradBg(p.cardBg, 0xFF0A1018.toInt(), p.border, 18)
@@ -192,13 +193,6 @@ class MainActivity : AppCompatActivity() {
                 textSize = 12f
                 setTextColor(p.accent)
             })
-            val valueView = TextView(this@MainActivity).apply {
-                text = value
-                textSize = 16f
-                setTextColor(p.text)
-                setPadding(0, dp(4), 0, 0)
-                if (title.contains("Система")) tag = "sys_card"
-            }
             addView(valueView)
             setOnClickListener {
                 startActivity(Intent(this@MainActivity, AdminActivity::class.java))

@@ -62,7 +62,6 @@ class ProgressRing(context: Context, private var percent: Int, private val ringC
 class MainActivity : AppCompatActivity() {
 
     private lateinit var root: LinearLayout
-    private lateinit var systemCard: TextView
     private val detector by lazy { GameDetector(this) }
     private val db by lazy { Db(this) }
 
@@ -81,7 +80,6 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        measurePing()
     }
 
     override fun onResume() {
@@ -144,11 +142,13 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(16))
         })
 
-        val pkg = detector.getForegroundPackage()
+        // «Вы были в игре» — текущая/последняя игра из Prefs
+        val pkgNow = detector.getForegroundPackage()
+        val pkg = pkgNow ?: Prefs.getSessionPkg(this)
         val gameName = packageLabel(pkg)
         val inGame = pkg != null && pkg != packageName
         val session = detector.getSessionText()
-        root.addView(card(p, "🎮 Сейчас в игре", if (inGame) "$gameName\nСессия: $session" else "Не определено"))
+        root.addView(card(p, "🎮 Вы были в игре", if (inGame) "$gameName\nСессия: $session" else "Не определено"))
 
         root.addView(optimizationCard(p))
 
@@ -158,14 +158,6 @@ class MainActivity : AppCompatActivity() {
         root.addView(card(p, "🧩 ${if (inGame) "Моды для этой игры" else "Общие моды"}", "Найдено: ${links.size}"))
 
         root.addView(card(p, "📱 Устройство", deviceInfo()))
-
-        systemCard = TextView(this).apply {
-            text = systemInfo()
-            textSize = 16f
-            setTextColor(p.text)
-            setPadding(0, dp(4), 0, 0)
-        }
-        root.addView(cardView(p, "📶 Система", systemCard))
 
         root.addView(button(p, "🚀 Запустить панель", p.accentDim, p.accent) {
             if (!Settings.canDrawOverlays(this@MainActivity)) {
@@ -187,7 +179,10 @@ class MainActivity : AppCompatActivity() {
             stopService(Intent(this@MainActivity, OverlayService::class.java))
         })
 
-        setContentView(root)
+        // ScrollView — чтобы всё листалось и кнопки были доступны
+        val scroll = ScrollView(this)
+        scroll.addView(root)
+        setContentView(scroll)
     }
 
     private fun getCheckedManual(): Set<Int> {
@@ -394,45 +389,6 @@ class MainActivity : AppCompatActivity() {
         return "${Build.MANUFACTURER} ${Build.MODEL}\nAndroid ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
     }
 
-    private fun systemInfo(): String {
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val mi = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(mi)
-        val totalGb = mi.totalMem / (1024.0 * 1024.0 * 1024.0)
-        val availGb = mi.availMem / (1024.0 * 1024.0 * 1024.0)
-        val usedGb = totalGb - availGb
-
-        val hz = try {
-            val display = windowManager.defaultDisplay
-            String.format("%.0f Гц", display.refreshRate)
-        } catch (e: Exception) {
-            "н/д"
-        }
-
-        return String.format("RAM: %.2f / %.2f ГБ\nЭкран: %s", usedGb, totalGb, hz)
-    }
-
-    private fun measurePing() {
-        Thread {
-            val ms = try {
-                val s = Socket()
-                val t0 = System.nanoTime()
-                s.connect(InetSocketAddress("8.8.8.8", 53), 1500)
-                val dt = (System.nanoTime() - t0) / 1_000_000
-                s.close()
-                dt
-            } catch (e: Exception) {
-                -1L
-            }
-            runOnUiThread {
-                if (::systemCard.isInitialized) {
-                    val text = if (ms >= 0) "Пинг: ${ms} мс" else "Пинг: н/д"
-                    systemCard.text = "${systemInfo()}\n$text"
-                }
-            }
-        }.start()
-    }
-
     private fun card(p: Theme.Palette, title: String, value: String): LinearLayout {
         val valueView = TextView(this).apply {
             text = value
@@ -507,7 +463,7 @@ class MainActivity : AppCompatActivity() {
         val mode = if (Build.VERSION.SDK_INT >= 29) {
             appOps.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
                 android.os.Process.myUid(), packageName)
-                 } else {
+        } else {
             appOps.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
                 android.os.Process.myUid(), packageName)
         }

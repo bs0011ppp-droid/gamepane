@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -263,7 +264,6 @@ class MainActivity : AppCompatActivity() {
         val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
         if (tempTenths > 400) tips.add("Телефон греется (${tempTenths / 10f}°C) — снизь яркость, сними чехол, не заряжай во время игры.")
 
-        // Постоянные полезные советы
         tips.add("Снизь яркость экрана в игре — меньше нагрев и стабильнее FPS.")
         tips.add("Играй на Wi-Fi 5 ГГц — ниже пинг и стабильнее соединение.")
         tips.add("Не заряжай телефон во время игры — меньше нагрев и троттлинг.")

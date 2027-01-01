@@ -56,6 +56,17 @@ object ShizukuHelper {
         return exec("dumpsys gfxinfo $pkg | grep -i -E 'Total frames|Janky frames|50th percentile|90th percentile|95th percentile|99th percentile' | head -n 6")
     }
 
+    fun readFpsValue(pkg: String): Int {
+        return try {
+            val out = exec("dumpsys gfxinfo $pkg | grep -i -E '90th percentile|95th percentile|99th percentile' | head -n 3")
+            val regex = Regex("(\\d+)\\s*ms")
+            val ms = regex.find(out)?.groupValues?.get(1)?.toIntOrNull() ?: return -1
+            if (ms > 0) (1000.0 / ms).toInt() else -1
+        } catch (e: Throwable) {
+            -1
+        }
+    }
+
     fun killBackground(): String {
         return exec("am kill-all")
     }

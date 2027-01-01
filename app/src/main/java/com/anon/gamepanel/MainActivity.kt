@@ -294,7 +294,6 @@ class MainActivity : AppCompatActivity() {
 
         rootCard.addView(row)
 
-        // Чек-лист — ручные вопросы
         val checked = getCheckedManual()
         manualQuestions.forEachIndexed { i, q ->
             val isChecked = checked.contains(i)
@@ -507,4 +506,5 @@ class MainActivity : AppCompatActivity() {
         val appOps = getSystemService(APP_OPS_SERVICE) as android.app.AppOpsManager
         val mode = if (Build.VERSION.SDK_INT >= 29) {
             appOps.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Proc
+                android.os.Process.myUid(), packageName)
+        } e

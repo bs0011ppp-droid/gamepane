@@ -59,15 +59,36 @@ class MainActivity : AppCompatActivity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(p.bg)
-            setPadding(dp(20), dp(48), dp(20), dp(24))
+            setPadding(dp(20), dp(40), dp(20), dp(24))
         }
 
-        root.addView(TextView(this).apply {
+        val gearColor = if (Prefs.getGearColor(this) != 0) Prefs.getGearColor(this) else p.accent
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        header.addView(TextView(this).apply {
             text = "GamePanel"
             textSize = 28f
             setTextColor(p.accent)
-            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
+        header.addView(TextView(this).apply {
+            text = "⚙"
+            textSize = 24f
+            setTextColor(gearColor)
+            setPadding(dp(12), dp(4), dp(4), dp(4))
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+            }
+        })
+        root.addView(header)
+
         root.addView(TextView(this).apply {
             text = deviceLine()
             textSize = 12f
@@ -79,7 +100,8 @@ class MainActivity : AppCompatActivity() {
         val pkg = detector.getForegroundPackage()
         val gameName = packageLabel(pkg)
         val inGame = pkg != null && pkg != packageName
-        root.addView(card(p, "🎮 Сейчас в игре", if (inGame) gameName else "Не определено"))
+        val session = detector.getSessionText()
+        root.addView(card(p, "🎮 Сейчас в игре", if (inGame) "$gameName\nСессия: $session" else "Не определено"))
 
         val overlayOk = Settings.canDrawOverlays(this)
         val usageOk = hasUsageStats()

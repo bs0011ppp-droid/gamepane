@@ -262,7 +262,16 @@ class MainActivity : AppCompatActivity() {
         val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
         if (tempTenths > 400) tips.add("Телефон греется (${tempTenths / 10f}°C) — снизь яркость, сними чехол, не заряжай во время игры.")
-        if (tips.isEmpty()) tips.add("Всё в порядке — приятной игры.")
+
+        // Постоянные полезные советы
+        tips.add("Снизь яркость экрана в игре — меньше нагрев и стабильнее FPS.")
+        tips.add("Играй на Wi-Fi 5 ГГц — ниже пинг и стабильнее соединение.")
+        tips.add("Не заряжай телефон во время игры — меньше нагрев и троттлинг.")
+        tips.add("Сними чехол на долгих сессиях — лучше отвод тепла.")
+        tips.add("Отключи анимации в «Для разработчиков» (0.5x) — интерфейс быстрее.")
+        tips.add("Включи «Не беспокоить» в игре — меньше отвлечений.")
+        tips.add("Закрой фоновые приложения перед игрой — освободи RAM.")
+        tips.add("Держи 20–80% заряда — батарея служит дольше и меньше греется.")
         return tips
     }
 
@@ -280,14 +289,21 @@ class MainActivity : AppCompatActivity() {
             setTextColor(p.accent)
             setPadding(0, 0, 0, dp(10))
         })
+        val scroll = ScrollView(this)
+        val tipsCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         getTips().forEach { tip ->
-            box.addView(TextView(this).apply {
+            tipsCol.addView(TextView(this).apply {
                 text = "• $tip"
                 textSize = 14f
                 setTextColor(p.text)
-                setPadding(0, dp(6), 0, dp(6))
+                setPadding(0, dp(5), 0, dp(5))
             })
         }
+        scroll.addView(tipsCol)
+        box.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(320)
+        ))
         box.addView(TextView(this).apply {
             text = "ОК"
             textSize = 15f

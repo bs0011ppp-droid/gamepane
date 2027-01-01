@@ -74,13 +74,13 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         })
         root.addView(button(p, "3. Запустить панель") {
-            if (!Settings.canDrawOverlays(this@MainActivity)) {
-                Toast.makeText(this@MainActivity, "Сначала разреши overlay", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
-            Toast.makeText(this@MainActivity, "Панель запущена. Кнопка ≡ слева.", Toast.LENGTH_LONG).show()
-        })
+    if (!Settings.canDrawOverlays(this@MainActivity)) {
+        Toast.makeText(this@MainActivity, "Сначала разреши overlay", Toast.LENGTH_SHORT).show()
+    } else {
+        startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
+        Toast.makeText(this@MainActivity, "Панель запущена. Кнопка ≡ слева.", Toast.LENGTH_LONG).show()
+    }
+})
         root.addView(button(p, "Открыть админку") {
             startActivity(Intent(this@MainActivity, AdminActivity::class.java))
         })

@@ -100,25 +100,26 @@ class SettingsActivity : AppCompatActivity() {
         val p = Theme.palette(this)
         val (dialog, box) = themedDialog("Тема")
         val names = arrayOf("Голубая", "Фиолетовая", "Зелёная", "Серая (моно)", "Свой HEX")
-        names.forEachIndexed { i, name ->
-            box.addView(TextView(this).apply {
-                text = name
-                textSize = 16f
-                setTextColor(p.text)
-                setPadding(0, dp(10), 0, dp(10))
-                setOnClickListener {
-                    when (i) {
-                        0 -> Prefs.setTheme(this, Prefs.THEME_CYAN)
-                        1 -> Prefs.setTheme(this, Prefs.THEME_PURPLE)
-                        2 -> Prefs.setTheme(this, Prefs.THEME_GREEN)
-                        3 -> Prefs.setTheme(this, Prefs.THEME_GRAY)
-                        4 -> { dialog.dismiss(); customAccent(); return@setOnClickListener }
-                    }
-                    restartOverlay()
-                    dialog.dismiss()
-                    buildUi()
+        for (i in names.indices) {
+            val name = names[i]
+            val item = TextView(this)
+            item.text = name
+            item.textSize = 16f
+            item.setTextColor(p.text)
+            item.setPadding(0, dp(10), 0, dp(10))
+            item.setOnClickListener {
+                when (i) {
+                    0 -> Prefs.setTheme(this, Prefs.THEME_CYAN)
+                    1 -> Prefs.setTheme(this, Prefs.THEME_PURPLE)
+                    2 -> Prefs.setTheme(this, Prefs.THEME_GREEN)
+                    3 -> Prefs.setTheme(this, Prefs.THEME_GRAY)
+                    4 -> { dialog.dismiss(); customAccent(); return@setOnClickListener }
                 }
-            })
+                restartOverlay()
+                dialog.dismiss()
+                buildUi()
+            }
+            box.addView(item)
         }
         dialog.show()
     }
@@ -133,13 +134,13 @@ class SettingsActivity : AppCompatActivity() {
             dialog.dismiss()
             buildUi()
         })
-        box.addView(TextView(this).apply {
-            text = "Свой HEX"
-            textSize = 14f
-            setTextColor(p.accent)
-            setPadding(0, dp(12), 0, 0)
-            setOnClickListener { dialog.dismiss(); customAccent() }
-        })
+        val hexItem = TextView(this)
+        hexItem.text = "Свой HEX"
+        hexItem.textSize = 14f
+        hexItem.setTextColor(p.accent)
+        hexItem.setPadding(0, dp(12), 0, 0)
+        hexItem.setOnClickListener { dialog.dismiss(); customAccent() }
+        box.addView(hexItem)
         dialog.show()
     }
 
@@ -150,34 +151,32 @@ class SettingsActivity : AppCompatActivity() {
             onPick(c)
             dialog.dismiss()
         })
-        box.addView(TextView(this).apply {
-            text = "По теме"
-            textSize = 14f
-            setTextColor(p.accent)
-            setPadding(0, dp(12), 0, 0)
-            setOnClickListener { onPick(0); dialog.dismiss() }
-        })
+        val reset = TextView(this)
+        reset.text = "По теме"
+        reset.textSize = 14f
+        reset.setTextColor(p.accent)
+        reset.setPadding(0, dp(12), 0, 0)
+        reset.setOnClickListener { onPick(0); dialog.dismiss() }
+        box.addView(reset)
         dialog.show()
     }
 
     private fun paletteRow(p: Theme.Palette, onPick: (Int) -> Unit): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        paletteColors.forEach { c ->
-            val v = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
-                    marginEnd = dp(5)
-                }
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(7).toFloat()
-                    setColor(c)
-                    setStroke(dp(2), p.accent)
-                }
-                setOnClickListener { onPick(c) }
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        for (c in paletteColors) {
+            val v = View(this)
+            val lp = LinearLayout.LayoutParams(dp(26), dp(26))
+            lp.marginEnd = dp(5)
+            v.layoutParams = lp
+            v.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(7).toFloat()
+                setColor(c)
+                setStroke(dp(2), p.accent)
             }
+            v.setOnClickListener { onPick(c) }
             row.addView(v)
         }
         return row
@@ -193,30 +192,32 @@ class SettingsActivity : AppCompatActivity() {
             setText(String.format("#%06X", Prefs.getCustomAccent(this@SettingsActivity) and 0xFFFFFF))
         }
         box.addView(input)
-        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-        btnRow.addView(TextView(this).apply {
-            text = "ОТМЕНА"
-            setTextColor(p.accent)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setOnClickListener { dialog.dismiss() }
-        })
-        btnRow.addView(TextView(this).apply {
-            text = "ОК"
-            setTextColor(p.accent)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setOnClickListener {
-                try {
-                    val hex = input.text.toString().trim().removePrefix("#")
-                    Prefs.setCustomAccent(this, Color.parseColor("#$hex"))
-                    Prefs.setTheme(this, Prefs.THEME_CUSTOM)
-                    restartOverlay()
-                    dialog.dismiss()
-                    buildUi()
-                } catch (e: Exception) {
-                    Toast.makeText(this@SettingsActivity, "Неверный HEX", Toast.LENGTH_SHORT).show()
-                }
+        val btnRow = LinearLayout(this)
+        btnRow.orientation = LinearLayout.HORIZONTAL
+        btnRow.gravity = Gravity.END
+        val cancel = TextView(this)
+        cancel.text = "ОТМЕНА"
+        cancel.setTextColor(p.accent)
+        cancel.setPadding(dp(12), dp(10), dp(12), dp(10))
+        cancel.setOnClickListener { dialog.dismiss() }
+        btnRow.addView(cancel)
+        val ok = TextView(this)
+        ok.text = "ОК"
+        ok.setTextColor(p.accent)
+        ok.setPadding(dp(12), dp(10), dp(12), dp(10))
+        ok.setOnClickListener {
+            try {
+                val hex = input.text.toString().trim().removePrefix("#")
+                Prefs.setCustomAccent(this, Color.parseColor("#$hex"))
+                Prefs.setTheme(this, Prefs.THEME_CUSTOM)
+                restartOverlay()
+                dialog.dismiss()
+                buildUi()
+            } catch (e: Exception) {
+                Toast.makeText(this@SettingsActivity, "Неверный HEX", Toast.LENGTH_SHORT).show()
             }
-        })
+        }
+        btnRow.addView(ok)
         box.addView(btnRow)
         dialog.show()
     }
@@ -230,24 +231,26 @@ class SettingsActivity : AppCompatActivity() {
             progress = (current - 100).coerceIn(0, 155)
         }
         box.addView(seek)
-        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-        btnRow.addView(TextView(this).apply {
-            text = "ОТМЕНА"
-            setTextColor(p.accent)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setOnClickListener { dialog.dismiss() }
-        })
-        btnRow.addView(TextView(this).apply {
-            text = "ОК"
-            setTextColor(p.accent)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setOnClickListener {
-                Prefs.setPanelAlpha(this, 100 + seek.progress)
-                restartOverlay()
-                dialog.dismiss()
-                buildUi()
-            }
-        })
+        val btnRow = LinearLayout(this)
+        btnRow.orientation = LinearLayout.HORIZONTAL
+        btnRow.gravity = Gravity.END
+        val cancel = TextView(this)
+        cancel.text = "ОТМЕНА"
+        cancel.setTextColor(p.accent)
+        cancel.setPadding(dp(12), dp(10), dp(12), dp(10))
+        cancel.setOnClickListener { dialog.dismiss() }
+        btnRow.addView(cancel)
+        val ok = TextView(this)
+        ok.text = "ОК"
+        ok.setTextColor(p.accent)
+        ok.setPadding(dp(12), dp(10), dp(12), dp(10))
+        ok.setOnClickListener {
+            Prefs.setPanelAlpha(this, 100 + seek.progress)
+            restartOverlay()
+            dialog.dismiss()
+            buildUi()
+        }
+        btnRow.addView(ok)
         box.addView(btnRow)
         dialog.show()
     }

@@ -12,6 +12,7 @@ import android.text.InputType
 import android.view.*
 import android.widget.*
 import androidx.core.app.NotificationCompat
+import kotlin.math.abs
 
 class OverlayService : Service() {
 
@@ -68,16 +69,39 @@ class OverlayService : Service() {
         }
     }
 
+    private fun calcPct(): Int {
+        val overlayOk = android.provider.Settings.canDrawOverlays(this)
+        val usageOk = hasUsageStats()
+        val panelRunning = Prefs.isPanelRunning(this)
+        val batteryOpt = try {
+            val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            pm.isIgnoringBatteryOptimizations(packageName)
+        } catch (e: Exception) { false }
+        return listOf(overlayOk, usageOk, panelRunning, batteryOpt).count { it } * 25
+    }
+
+    private fun hasUsageStats(): Boolean {
+        val appOps = getSystemService(APP_OPS_SERVICE) as android.app.AppOpsManager
+        val mode = if (android.os.Build.VERSION.SDK_INT >= 29) {
+            appOps.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(), packageName)
+        } else {
+            appOps.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(), packageName)
+        }
+        return mode == android.app.AppOpsManager.MODE_ALLOWED
+    }
+
     private fun addChip() {
         val p = Theme.palette(this)
 
         val chip = TextView(this).apply {
-            text = "‹"
-            textSize = 22f
+            text = "›\n${calcPct()}%"
+            textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(p.accent)
-            width = dp(40)
-            height = dp(68)
+            width = dp(44)
+            height = dp(72)
             background = chipBg(p)
         }
 
@@ -115,10 +139,9 @@ class OverlayService : Service() {
                     MotionEvent.ACTION_MOVE -> {
                         val dx = e.rawX - touchX
                         val dy = e.rawY - touchY
-                        if (dx > dp(60) && Math.abs(dy) < dp(40) && !swiped) {
-                            swiped = true
-                            togglePanel()
-                            return true
+                        if (!swiped && abs(dy) < dp(40)) {
+                            if (dx > dp(60)) { swiped = true; openPanel(); return true }
+                            if (dx < -dp(60)) { swiped = true; closePanel(); return true }
                         }
                         if (dx * dx + dy * dy > dp(10) * dp(10)) moved = true
                         lp.x = initialX + dx.toInt()
@@ -139,22 +162,19 @@ class OverlayService : Service() {
         wm.addView(chipView, lp)
     }
 
-    private fun refreshChipColors() {
+    private fun refreshChip() {
         if (::chipView.isInitialized) {
             val p = Theme.palette(this)
             chipView.background = chipBg(p)
-            (chipView as? TextView)?.setTextColor(p.accent)
+            (chipView as? TextView)?.apply {
+                setTextColor(p.accent)
+                text = "›\n${calcPct()}%"
+            }
         }
     }
 
-    private fun togglePanel() {
-        if (panelView != null) {
-            wm.removeView(panelView)
-            panelView = null
-            refreshChipColors()
-            return
-        }
-
+    private fun openPanel() {
+        if (panelView != null) return
         val p = Theme.palette(this)
         val pkg = detector.getForegroundPackage() ?: "*"
         val links = db.getForPackage(pkg)
@@ -200,7 +220,7 @@ class OverlayService : Service() {
             textSize = 19f
             setTextColor(p.text)
             setPadding(dp(4), 0, dp(4), 0)
-            setOnClickListener { togglePanel() }
+            setOnClickListener { closePanel() }
         })
         root.addView(headerRow)
 
@@ -275,6 +295,16 @@ class OverlayService : Service() {
                 }
             })
         }.start()
+    }
+
+    private fun closePanel() {
+        panelView?.let { wm.removeView(it) }
+        panelView = null
+        refreshChip()
+    }
+
+    private fun togglePanel() {
+        if (panelView != null) closePanel() else openPanel()
     }
 
     private fun promptPin() {

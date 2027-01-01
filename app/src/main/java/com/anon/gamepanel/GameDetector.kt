@@ -2,7 +2,6 @@ package com.anon.gamepanel
 
 import android.app.usage.UsageStatsManager
 import android.content.Context
-import android.content.pm.ApplicationInfo
 
 class GameDetector(private val context: Context) {
 
@@ -25,6 +24,30 @@ class GameDetector(private val context: Context) {
         "com.mediatek."
     )
 
+    private val nonGamePackages = listOf(
+        "org.telegram.messenger",
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "com.viber.voip",
+        "com.deepseek.chat",
+        "com.android.chrome",
+        "com.chrome.beta",
+        "org.mozilla.firefox",
+        "com.yandex.browser",
+        "com.yandex.searchplugin",
+        "com.google.android.youtube",
+        "com.zhiliaoapp.musically",
+        "com.instagram.android",
+        "com.facebook.katana",
+        "com.facebook.orca",
+        "com.snapchat.android",
+        "com.twitter.android",
+        "com.spotify.music",
+        "com.android.vending",
+        "com.google.android.gms",
+        "com.google.android.gsf"
+    )
+
     fun getForegroundPackage(): String? {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
@@ -36,8 +59,7 @@ class GameDetector(private val context: Context) {
             .map { it.packageName }
             .filter { isCandidate(it) }
 
-        val gamePkg = sorted.firstOrNull { hasGameCategory(it) }
-        val pkg = gamePkg ?: return null
+        val pkg = sorted.firstOrNull() ?: return null
 
         if (pkg != Prefs.getSessionPkg(context)) {
             Prefs.setSessionPkg(context, pkg)
@@ -49,18 +71,8 @@ class GameDetector(private val context: Context) {
     private fun isCandidate(pkg: String): Boolean {
         if (pkg == context.packageName) return false
         if (ignorePrefixes.any { pkg == it || pkg.startsWith(it) }) return false
+        if (nonGamePackages.any { pkg == it || pkg.startsWith(it) }) return false
         return true
-    }
-
-    private fun hasGameCategory(pkg: String): Boolean {
-        return try {
-            val info = context.packageManager.getApplicationInfo(pkg, 0)
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                info.category == ApplicationInfo.CATEGORY_GAME
-            } else false
-        } catch (e: Exception) {
-            false
-        }
     }
 
     fun getSessionDuration(): Long {

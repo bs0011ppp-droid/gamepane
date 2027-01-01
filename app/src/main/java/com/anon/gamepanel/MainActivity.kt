@@ -1,5 +1,6 @@
 package com.anon.gamepanel
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -16,10 +17,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import java.net.InetSocketAddress
+import java.net.Socket
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var root: LinearLayout
+    private lateinit var deviceCard: TextView
+    private lateinit var systemCard: TextView
     private val detector by lazy { GameDetector(this) }
     private val db by lazy { Db(this) }
 
@@ -29,6 +34,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+        measurePing()
     }
 
     override fun onResume() {
@@ -37,15 +43,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
-    private fun roundedBg(color: Int, strokeColor: Int, radiusDp: Int = 16): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radiusDp).toFloat()
-            setColor(color)
-            setStroke(dp(2), strokeColor)
-        }
-    }
 
     private fun gradBg(top: Int, bottom: Int, stroke: Int, radiusDp: Int = 16): GradientDrawable {
         return GradientDrawable(
@@ -72,50 +69,113 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
         })
         root.addView(TextView(this).apply {
-            text = "Играй лучше. Панель под рукой."
-            textSize = 13f
+            text = deviceLine()
+            textSize = 12f
             setTextColor(p.textDim)
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(4), 0, dp(20))
+            setPadding(0, dp(4), 0, dp(16))
         })
 
         val pkg = detector.getForegroundPackage()
         val gameName = packageLabel(pkg)
-        root.addView(card(p, "Сейчас в игре", if (pkg != null && pkg != packageName) gameName else "Не определено"))
+        val inGame = pkg != null && pkg != packageName
+        root.addView(card(p, "🎮 Сейчас в игре", if (inGame) gameName else "Не определено"))
 
         val overlayOk = Settings.canDrawOverlays(this)
         val usageOk = hasUsageStats()
         val pct = listOf(overlayOk, usageOk).count { it } * 50
-        root.addView(card(p, "Оптимизация", "$pct%\nOverlay: ${if (overlayOk) "вкл" else "выкл"} · UsageStats: ${if (usageOk) "вкл" else "выкл"}"))
+        root.addView(card(p, "⚡ Оптимизация", "$pct%\nOverlay: ${if (overlayOk) "вкл" else "выкл"} · UsageStats: ${if (usageOk) "вкл" else "выкл"}"))
 
-        root.addView(card(p, "Батарея", batteryInfo()))
+        root.addView(card(p, "🔋 Батарея", batteryInfo()))
 
-        val links = if (pkg != null) db.getForPackage(pkg) else db.getForPackage("*")
-        root.addView(card(p, "Моды для этой игры", "Найдено: ${links.size}"))
+        val links = if (inGame && pkg != null) db.getForPackage(pkg) else db.getForPackage("*")
+        root.addView(card(p, "🧩 ${if (inGame) "Моды для этой игры" else "Общие моды"}", "Найдено: ${links.size}"))
 
-        root.addView(button(p, "1. Разрешить overlay", p.accentDim, p.accent) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")))
-        })
-        root.addView(button(p, "2. Разрешить UsageStats", p.accentDim, p.accent) {
-            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-        })
-        root.addView(button(p, "3. Запустить панель", p.accentDim, p.accent) {
+        root.addView(card(p, "📱 Устройство", deviceInfo()))
+        val sysText = systemInfo()
+        root.addView(card(p, "📶 Система", sysText))
+
+        root.addView(button(p, "🚀 Запустить панель", p.accentDim, p.accent) {
             if (!Settings.canDrawOverlays(this@MainActivity)) {
-                Toast.makeText(this@MainActivity, "Сначала разреши overlay", Toast.LENGTH_SHORT).show()
-            } else {
-                startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
-                Toast.makeText(this@MainActivity, "Панель запущена. Кнопка ≡ слева.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Разреши показ поверх других окон", Toast.LENGTH_SHORT).show()
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")))
+                return@setOnClickListener
             }
+            if (!hasUsageStats()) {
+                Toast.makeText(this@MainActivity, "Разреши доступ к статистике", Toast.LENGTH_SHORT).show()
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                return@setOnClickListener
+            }
+            startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
+            Toast.makeText(this@MainActivity, "Панель запущена. Язычок слева.", Toast.LENGTH_LONG).show()
         })
-        root.addView(button(p, "Открыть админку", 0xFF2A1B3D.toInt(), 0xFFA855F7.toInt()) {
+        root.addView(button(p, "⚙️ Открыть админку", 0xFF2A1B3D.toInt(), 0xFFA855F7.toInt()) {
             startActivity(Intent(this@MainActivity, AdminActivity::class.java))
         })
-        root.addView(button(p, "Остановить панель", 0xFF3D1B1B.toInt(), 0xFFEF4444.toInt()) {
+        root.addView(button(p, "⏹ Остановить панель", 0xFF3D1B1B.toInt(), 0xFFEF4444.toInt()) {
             stopService(Intent(this@MainActivity, OverlayService::class.java))
         })
 
         setContentView(root)
+    }
+
+    private fun deviceLine(): String = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
+
+    private fun deviceInfo(): String {
+        val brand = Build.MANUFACTURER
+        val model = Build.MODEL
+        val rel = Build.VERSION.RELEASE
+        val sdk = Build.VERSION.SDK_INT
+        return "$brand $model\nAndroid $rel (API $sdk)"
+    }
+
+    private fun systemInfo(): String {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(mi)
+        val totalGb = mi.totalMem / (1024.0 * 1024.0 * 1024.0)
+        val availGb = mi.availMem / (1024.0 * 1024.0 * 1024.0)
+        val usedGb = totalGb - availGb
+
+        val hz = try {
+            val display = windowManager.defaultDisplay
+            val rate = display.refreshRate
+            String.format("%.0f Гц", rate)
+        } catch (e: Exception) {
+            "н/д"
+        }
+
+        return String.format("RAM: %.2f / %.2f ГБ\nЭкран: %s", usedGb, totalGb, hz)
+    }
+
+    private fun measurePing() {
+        Thread {
+            val ms = try {
+                val s = Socket()
+                val t0 = System.nanoTime()
+                s.connect(InetSocketAddress("8.8.8.8", 53), 1500)
+                val dt = (System.nanoTime() - t0) / 1_000_000
+                s.close()
+                dt
+            } catch (e: Exception) {
+                -1L
+            }
+            runOnUiThread {
+                val sys = findViewById<TextView>(android.R.id.content)
+                val text = if (ms >= 0) "Пинг: ${ms} мс" else "Пинг: н/д"
+                val root = window.decorView.findViewById<LinearLayout>(android.R.id.content)
+                addPingToSystemCard(text)
+            }
+        }.start()
+    }
+
+    private fun addPingToSystemCard(text: String) {
+        val content = window.decorView.findViewById<ViewGroup>(android.R.id.content)
+        val container = content.getChildAt(0) as? LinearLayout ?: return
+        val sysCard = container.findViewWithTag<TextView>("sys_card") ?: return
+        val base = systemInfo()
+        sysCard.text = "$base\n$text"
     }
 
     private fun card(p: Theme.Palette, title: String, value: String): LinearLayout {
@@ -132,12 +192,14 @@ class MainActivity : AppCompatActivity() {
                 textSize = 12f
                 setTextColor(p.accent)
             })
-            addView(TextView(this@MainActivity).apply {
+            val valueView = TextView(this@MainActivity).apply {
                 text = value
-                textSize = 18f
+                textSize = 16f
                 setTextColor(p.text)
                 setPadding(0, dp(4), 0, 0)
-            })
+                if (title.contains("Система")) tag = "sys_card"
+            }
+            addView(valueView)
             setOnClickListener {
                 startActivity(Intent(this@MainActivity, AdminActivity::class.java))
             }

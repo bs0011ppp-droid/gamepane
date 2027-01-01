@@ -6,14 +6,10 @@ import android.content.pm.ApplicationInfo
 
 class GameDetector(private val context: Context) {
 
-    private var lastPkg: String? = null
-    private var sessionStart: Long = 0L
-
     private val ignorePrefixes = listOf(
         "android",
         "com.android.",
         "com.google.android.",
-        "com.google.android.permissioncontroller",
         "com.miui.",
         "com.samsung.",
         "com.sec.",
@@ -41,11 +37,11 @@ class GameDetector(private val context: Context) {
             .filter { isCandidate(it) }
 
         val gamePkg = sorted.firstOrNull { hasGameCategory(it) }
-        val pkg = gamePkg ?: sorted.firstOrNull()
+        val pkg = gamePkg ?: return null
 
-        if (pkg != null && pkg != lastPkg) {
-            lastPkg = pkg
-            sessionStart = now
+        if (pkg != Prefs.getSessionPkg(context)) {
+            Prefs.setSessionPkg(context, pkg)
+            Prefs.setSessionStart(context, now)
         }
         return pkg
     }
@@ -68,8 +64,9 @@ class GameDetector(private val context: Context) {
     }
 
     fun getSessionDuration(): Long {
-        if (sessionStart == 0L) return 0L
-        return System.currentTimeMillis() - sessionStart
+        val start = Prefs.getSessionStart(context)
+        if (start == 0L) return 0L
+        return System.currentTimeMillis() - start
     }
 
     fun getSessionText(): String {

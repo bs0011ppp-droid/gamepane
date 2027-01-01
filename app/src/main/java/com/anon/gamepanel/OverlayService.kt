@@ -72,11 +72,11 @@ class OverlayService : Service() {
 
         val chip = TextView(this).apply {
             text = "‹"
-            textSize = 24f
+            textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(p.accent)
-            width = dp(44)
-            height = dp(72)
+            width = dp(40)
+            height = dp(68)
             background = chipBg(p)
         }
 
@@ -88,7 +88,7 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            x = 0
+            x = dp(8)
             y = 0
         }
 
@@ -114,7 +114,7 @@ class OverlayService : Service() {
                     MotionEvent.ACTION_MOVE -> {
                         val dx = e.rawX - touchX
                         val dy = e.rawY - touchY
-                        if (dx > dp(40) && !swiped) {
+                        if (dx > dp(60) && Math.abs(dy) < dp(40) && !swiped) {
                             swiped = true
                             togglePanel()
                             return true
@@ -150,6 +150,7 @@ class OverlayService : Service() {
         if (panelView != null) {
             wm.removeView(panelView)
             panelView = null
+            refreshChipColors()
             return
         }
 
@@ -161,21 +162,61 @@ class OverlayService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = panelBg(p)
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
 
-        val header = TextView(this).apply {
-            text = "Игра: $pkg\nСессия: $session\n(долгий тап — админка)"
-            setTextColor(p.text)
-            textSize = 13f
+        // Шапка: название + сессия, крестик, шестерёнка
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        root.addView(header)
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleCol.addView(TextView(this).apply {
+            text = "GamePanel"
+            textSize = 14f
+            setTextColor(p.accent)
+        })
+        titleCol.addView(TextView(this).apply {
+            text = "Сессия: $session"
+            textSize = 11f
+            setTextColor(p.textDim)
+        })
+        headerRow.addView(titleCol)
+        headerRow.addView(TextView(this).apply {
+            text = "⚙"
+            textSize = 16f
+            setTextColor(p.accent)
+            setPadding(dp(8), 0, dp(8), 0)
+            setOnClickListener {
+                startActivity(Intent(this@OverlayService, SettingsActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        })
+        headerRow.addView(TextView(this).apply {
+            text = "×"
+            textSize = 18f
+            setTextColor(p.text)
+            setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener { togglePanel() }
+        })
+        root.addView(headerRow)
+
+        root.addView(TextView(this).apply {
+            text = "Игра: $pkg"
+            textSize = 11f
+            setTextColor(p.textDim)
+            setPadding(0, dp(4), 0, dp(6))
+        })
 
         if (links.isEmpty()) {
             root.addView(TextView(this).apply {
                 text = "Ссылок нет. Добавь в админке."
                 setTextColor(p.textDim)
-                setPadding(0, dp(12), 0, 0)
+                textSize = 13f
+                setPadding(0, dp(4), 0, dp(4))
             })
         } else {
             val grouped = links.groupBy { it.category }
@@ -183,15 +224,15 @@ class OverlayService : Service() {
                 root.addView(TextView(this).apply {
                     text = category
                     setTextColor(p.accent)
-                    textSize = 14f
-                    setPadding(0, dp(14), 0, dp(4))
+                    textSize = 12f
+                    setPadding(0, dp(8), 0, dp(2))
                 })
                 items.forEach { link ->
                     root.addView(TextView(this).apply {
                         text = "▸ ${link.title}" + if (link.note.isNotBlank()) "\n   ${link.note}" else ""
                         setTextColor(p.text)
-                        textSize = 15f
-                        setPadding(0, dp(10), 0, dp(10))
+                        textSize = 14f
+                        setPadding(0, dp(6), 0, dp(6))
                         setOnClickListener {
                             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -201,24 +242,32 @@ class OverlayService : Service() {
             }
         }
 
-        header.setOnLongClickListener { promptPin(); true }
+        // Кнопка "+ Добавить" (через PIN)
+        root.addView(TextView(this).apply {
+            text = "＋ Добавить"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(p.accent)
+            setPadding(0, dp(10), 0, dp(4))
+            setOnClickListener { promptPin() }
+        })
 
         val lp = WindowManager.LayoutParams(
-            dp(280),
+            dp(230),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            x = -dp(280)
+            x = -dp(230)
             y = 0
         }
 
         panelView = root
         wm.addView(root, lp)
 
-        ObjectAnimator.ofInt(lp, "x", -dp(280), dp(60)).apply {
+        ObjectAnimator.ofInt(lp, "x", -dp(230), dp(48)).apply {
             duration = 180
             start()
             addListener(object : android.animation.AnimatorListenerAdapter() {

@@ -8,6 +8,7 @@ object Prefs {
     private const val KEY_PIN = "admin_pin"
     private const val KEY_THEME = "theme_id"
     private const val KEY_ACCENT = "theme_accent"
+    private const val KEY_ALPHA = "panel_alpha"
 
     const val DEFAULT_PIN = "1297"
 
@@ -39,4 +40,10 @@ object Prefs {
 
     fun setCustomAccent(ctx: Context, color: Int) =
         ctx.getSharedPreferences(NAME, 0).edit().putInt(KEY_ACCENT, color).apply()
+
+    fun getPanelAlpha(ctx: Context): Int =
+        ctx.getSharedPreferences(NAME, 0).getInt(KEY_ALPHA, 200)
+
+    fun setPanelAlpha(ctx: Context, alpha: Int) =
+        ctx.getSharedPreferences(NAME, 0).edit().putInt(KEY_ALPHA, alpha).apply()
 }

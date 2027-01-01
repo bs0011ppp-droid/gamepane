@@ -3,7 +3,6 @@ package com.anon.gamepanel
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 
 class GameDetector(private val context: Context) {
 
@@ -14,6 +13,7 @@ class GameDetector(private val context: Context) {
         "android",
         "com.android.",
         "com.google.android.",
+        "com.google.android.permissioncontroller",
         "com.miui.",
         "com.samsung.",
         "com.sec.",
@@ -32,15 +32,17 @@ class GameDetector(private val context: Context) {
     fun getForegroundPackage(): String? {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 10_000, now)
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 60_000, now)
             ?: return null
 
-        val candidates = stats
+        val sorted = stats
             .sortedByDescending { it.lastTimeUsed }
             .map { it.packageName }
-            .filter { isGameCandidate(it) }
+            .filter { isCandidate(it) }
 
-        val pkg = candidates.firstOrNull()
+        val gamePkg = sorted.firstOrNull { hasGameCategory(it) }
+        val pkg = gamePkg ?: sorted.firstOrNull()
+
         if (pkg != null && pkg != lastPkg) {
             lastPkg = pkg
             sessionStart = now
@@ -48,15 +50,18 @@ class GameDetector(private val context: Context) {
         return pkg
     }
 
-    private fun isGameCandidate(pkg: String): Boolean {
+    private fun isCandidate(pkg: String): Boolean {
         if (pkg == context.packageName) return false
         if (ignorePrefixes.any { pkg == it || pkg.startsWith(it) }) return false
+        return true
+    }
+
+    private fun hasGameCategory(pkg: String): Boolean {
         return try {
             val info = context.packageManager.getApplicationInfo(pkg, 0)
-            val category = if (android.os.Build.VERSION.SDK_INT >= 26) info.category else -1
-            if (category == ApplicationInfo.CATEGORY_GAME) return true
-            val label = context.packageManager.getApplicationLabel(info).toString().lowercase()
-            label.contains("game") || label.contains("игр")
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                info.category == ApplicationInfo.CATEGORY_GAME
+            } else false
         } catch (e: Exception) {
             false
         }

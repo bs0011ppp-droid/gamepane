@@ -57,6 +57,7 @@ class SettingsActivity : AppCompatActivity() {
         root.addView(button(p, "🧱 Цвет панели") { pickColor("Цвет панели") { c -> Prefs.setPanelColor(this, c); restartOverlay(); buildUi() } })
         root.addView(button(p, "⚙ Цвет шестерёнки") { pickColor("Цвет шестерёнки") { c -> Prefs.setGearColor(this, c); buildUi() } })
         root.addView(button(p, "🫥 Прозрачность панели") { pickAlpha() })
+        root.addView(button(p, "🔌 Shizuku") { showShizuku() })
 
         setContentView(root)
     }
@@ -252,6 +253,83 @@ class SettingsActivity : AppCompatActivity() {
         }
         btnRow.addView(ok)
         box.addView(btnRow)
+        dialog.show()
+    }
+
+    private fun showShizuku() {
+        val p = Theme.palette(this)
+        val installed = ShizukuHelper.isInstalled(this)
+        val running = ShizukuHelper.isRunning()
+        val perm = ShizukuHelper.hasPermission()
+
+        val (dialog, box) = themedDialog("Shizuku")
+
+        fun addLine(text: String) {
+            val tv = TextView(this)
+            tv.text = text
+            tv.textSize = 14f
+            tv.setTextColor(p.text)
+            tv.setPadding(0, dp(6), 0, dp(6))
+            box.addView(tv)
+        }
+
+        addLine("Установлен: ${if (installed) "да" else "нет"}")
+        addLine("Запущен: ${if (running) "да" else "нет"}")
+        addLine("Разрешение: ${if (perm) "есть" else "нет"}")
+
+        if (!installed) {
+            addLine("Установи Shizuku из Play Store / GitHub и запусти его (беспроводная отладка).")
+        } else if (!running) {
+            addLine("Открой Shizuku и запусти сервис (беспроводная отладка в настройках разработчика).")
+        } else if (!perm) {
+            val btn = TextView(this)
+            btn.text = "Запросить разрешение"
+            btn.textSize = 15f
+            btn.setTextColor(p.accent)
+            btn.setPadding(0, dp(12), 0, dp(6))
+            btn.setOnClickListener {
+                ShizukuHelper.requestPermission(1001)
+                dialog.dismiss()
+            }
+            box.addView(btn)
+        } else {
+            val hz = TextView(this)
+            hz.text = "Зафиксировать 90 Гц"
+            hz.textSize = 15f
+            hz.setTextColor(p.accent)
+            hz.setPadding(0, dp(12), 0, dp(6))
+            hz.setOnClickListener {
+                val res = ShizukuHelper.fixHz(90)
+                Toast.makeText(this, "Hz: $res", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            box.addView(hz)
+
+            val fps = TextView(this)
+            fps.text = "FPS (gfxinfo)"
+            fps.textSize = 15f
+            fps.setTextColor(p.accent)
+            fps.setPadding(0, dp(8), 0, dp(6))
+            fps.setOnClickListener {
+                val res = ShizukuHelper.readFps("com.supercell.brawlstars")
+                Toast.makeText(this, res.ifBlank { "нет данных" }, Toast.LENGTH_LONG).show()
+                dialog.dismiss()
+            }
+            box.addView(fps)
+
+            val kill = TextView(this)
+            kill.text = "Закрыть фоновые (am kill-all)"
+            kill.textSize = 15f
+            kill.setTextColor(p.accent)
+            kill.setPadding(0, dp(8), 0, dp(6))
+            kill.setOnClickListener {
+                ShizukuHelper.killBackground()
+                Toast.makeText(this, "Выполнено", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            box.addView(kill)
+        }
+
         dialog.show()
     }
 

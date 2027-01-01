@@ -1,6 +1,7 @@
 package com.anon.gamepanel
 
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
@@ -17,6 +18,16 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    private fun gradBg(top: Int, bottom: Int, stroke: Int, radiusDp: Int = 18): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(top, bottom)
+        ).apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            setStroke(dp(2), stroke)
+        }
+    }
+
     private fun buildUi() {
         val p = Theme.palette(this)
         root = LinearLayout(this).apply {
@@ -27,16 +38,16 @@ class SettingsActivity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "Настройки"
-            textSize = 24f
+            textSize = 26f
             setTextColor(p.accent)
-            setPadding(0, 0, 0, dp(16))
+            setPadding(0, 0, 0, dp(20))
         })
 
-        root.addView(button(p, "Тема") { pickTheme() })
-        root.addView(button(p, "Свой цвет акцента") { customAccent() })
-        root.addView(button(p, "Цвет панели") { pickPanelColor() })
-        root.addView(button(p, "Цвет шестерёнки") { pickGearColor() })
-        root.addView(button(p, "Прозрачность панели") { pickAlpha() })
+        root.addView(button(p, "🎨 Тема") { pickTheme() })
+        root.addView(button(p, "🖌 Свой цвет акцента") { customAccent() })
+        root.addView(button(p, "🧱 Цвет панели") { pickPanelColor() })
+        root.addView(button(p, "⚙ Цвет шестерёнки") { pickGearColor() })
+        root.addView(button(p, "🫥 Прозрачность панели") { pickAlpha() })
 
         setContentView(root)
     }
@@ -45,7 +56,7 @@ class SettingsActivity : AppCompatActivity() {
         return Button(this).apply {
             this.text = text
             setTextColor(p.text)
-            setBackgroundColor(p.accentDim)
+            background = gradBg(p.accentDim, Theme.dim(p.accentDim, 0.55f), p.accent, 22)
             setOnClickListener { onClick() }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -65,6 +76,7 @@ class SettingsActivity : AppCompatActivity() {
                     2 -> Prefs.setTheme(this, Prefs.THEME_GREEN)
                     3 -> customAccent()
                 }
+                restartOverlay()
                 buildUi()
             }
             .show()
@@ -83,6 +95,7 @@ class SettingsActivity : AppCompatActivity() {
                     val hex = input.text.toString().trim().removePrefix("#")
                     Prefs.setCustomAccent(this, Color.parseColor("#$hex"))
                     Prefs.setTheme(this, Prefs.THEME_CUSTOM)
+                    restartOverlay()
                     buildUi()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Неверный HEX", Toast.LENGTH_SHORT).show()
@@ -104,12 +117,9 @@ class SettingsActivity : AppCompatActivity() {
             .setPositiveButton("OK") { _, _ ->
                 try {
                     val s = input.text.toString().trim()
-                    if (s == "0") {
-                        Prefs.setPanelColor(this, 0)
-                    } else {
-                        val hex = s.removePrefix("#")
-                        Prefs.setPanelColor(this, Color.parseColor("#$hex"))
-                    }
+                    if (s == "0") Prefs.setPanelColor(this, 0)
+                    else Prefs.setPanelColor(this, Color.parseColor("#" + s.removePrefix("#")))
+                    restartOverlay()
                     buildUi()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Неверный HEX", Toast.LENGTH_SHORT).show()
@@ -131,12 +141,8 @@ class SettingsActivity : AppCompatActivity() {
             .setPositiveButton("OK") { _, _ ->
                 try {
                     val s = input.text.toString().trim()
-                    if (s == "0") {
-                        Prefs.setGearColor(this, 0)
-                    } else {
-                        val hex = s.removePrefix("#")
-                        Prefs.setGearColor(this, Color.parseColor("#$hex"))
-                    }
+                    if (s == "0") Prefs.setGearColor(this, 0)
+                    else Prefs.setGearColor(this, Color.parseColor("#" + s.removePrefix("#")))
                     buildUi()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Неверный HEX", Toast.LENGTH_SHORT).show()
@@ -162,9 +168,18 @@ class SettingsActivity : AppCompatActivity() {
             .setView(box)
             .setPositiveButton("OK") { _, _ ->
                 Prefs.setPanelAlpha(this, 100 + seek.progress)
+                restartOverlay()
                 buildUi()
             }
             .setNegativeButton("Отмена", null)
             .show()
+    }
+
+    private fun restartOverlay() {
+        // чтобы панель перечитала тему/цвета/прозрачность
+        try {
+            stopService(android.content.Intent(this, OverlayService::class.java))
+        } catch (e: Exception) {
+        }
     }
 }

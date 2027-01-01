@@ -26,6 +26,7 @@ class OverlayService : Service() {
         startForeground(1, buildNotification())
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         addChip()
+        Prefs.setPanelRunning(this, true)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -165,7 +166,6 @@ class OverlayService : Service() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
 
-        // Шапка: название + сессия, крестик, шестерёнка
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -242,7 +242,6 @@ class OverlayService : Service() {
             }
         }
 
-        // Кнопка "+ Добавить" (через PIN)
         root.addView(TextView(this).apply {
             text = "＋ Добавить"
             textSize = 14f
@@ -296,6 +295,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        Prefs.setPanelRunning(this, false)
         super.onDestroy()
         if (::chipView.isInitialized) wm.removeView(chipView)
         panelView?.let { wm.removeView(it) }

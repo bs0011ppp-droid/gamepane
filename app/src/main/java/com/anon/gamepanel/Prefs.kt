@@ -12,13 +12,16 @@ object Prefs {
     private const val KEY_PANEL_COLOR = "panel_bg_color"
     private const val KEY_GEAR_COLOR = "gear_color"
     private const val KEY_PANEL_RUNNING = "panel_running"
+    private const val KEY_SESSION_PKG = "session_pkg"
+    private const val KEY_SESSION_START = "session_start"
 
     const val DEFAULT_PIN = "1297"
 
     const val THEME_CYAN = 0
     const val THEME_PURPLE = 1
     const val THEME_GREEN = 2
-    const val THEME_CUSTOM = 3
+    const val THEME_GRAY = 3
+    const val THEME_CUSTOM = 4
 
     fun getColor(ctx: Context): Int =
         ctx.getSharedPreferences(NAME, 0).getInt(KEY_COLOR, 0xFF1E1E2E.toInt())
@@ -67,4 +70,16 @@ object Prefs {
 
     fun setPanelRunning(ctx: Context, running: Boolean) =
         ctx.getSharedPreferences(NAME, 0).edit().putBoolean(KEY_PANEL_RUNNING, running).apply()
+
+    fun getSessionPkg(ctx: Context): String? =
+        ctx.getSharedPreferences(NAME, 0).getString(KEY_SESSION_PKG, null)
+
+    fun setSessionPkg(ctx: Context, pkg: String?) =
+        ctx.getSharedPreferences(NAME, 0).edit().putString(KEY_SESSION_PKG, pkg).apply()
+
+    fun getSessionStart(ctx: Context): Long =
+        ctx.getSharedPreferences(NAME, 0).getLong(KEY_SESSION_START, 0L)
+
+    fun setSessionStart(ctx: Context, t: Long) =
+        ctx.getSharedPreferences(NAME, 0).edit().putLong(KEY_SESSION_START, t).apply()
 }

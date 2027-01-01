@@ -66,6 +66,15 @@ class MainActivity : AppCompatActivity() {
     private val detector by lazy { GameDetector(this) }
     private val db by lazy { Db(this) }
 
+    private val manualQuestions = listOf(
+        "Закрыты все окна и фоновые приложения, кроме нашей панели и игры?",
+        "Вы не играете на зарядке?",
+        "Энергосбережение отключено?",
+        "Wi-Fi 5 ГГц / стабильный интернет?",
+        "Чехол снят, телефон не перегревается?",
+        "Анимации отключены (0.5x) в «Для разработчиков»?"
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
@@ -141,13 +150,7 @@ class MainActivity : AppCompatActivity() {
         val session = detector.getSessionText()
         root.addView(card(p, "🎮 Сейчас в игре", if (inGame) "$gameName\nСессия: $session" else "Не определено"))
 
-        val overlayOk = Settings.canDrawOverlays(this)
-        val usageOk = hasUsageStats()
-        val panelRunning = Prefs.isPanelRunning(this)
-        val batteryOpt = isIgnoringBatteryOptimizations()
-        val pct = listOf(overlayOk, usageOk, panelRunning, batteryOpt).count { it } * 25
-
-        root.addView(optimizationCard(p, pct, overlayOk, usageOk, panelRunning, batteryOpt))
+        root.addView(optimizationCard(p))
 
         root.addView(card(p, "🔋 Батарея", batteryInfo()))
 
@@ -187,11 +190,51 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
     }
 
-    private fun optimizationCard(p: Theme.Palette, pct: Int, overlayOk: Boolean, usageOk: Boolean, panelRunning: Boolean, batteryOpt: Boolean): LinearLayout {
+    private fun getCheckedManual(): Set<Int> {
+        val s = Prefs.getChecklist(this)
+        if (s.isBlank()) return emptySet()
+        return s.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+    }
+
+    private fun saveCheckedManual(set: Set<Int>) {
+        Prefs.setChecklist(this, set.joinToString(","))
+    }
+
+    private fun calcPct(): Int {
+        val overlayOk = Settings.canDrawOverlays(this)
+        val usageOk = hasUsageStats()
+        val panelRunning = Prefs.isPanelRunning(this)
+        val batteryOpt = isIgnoringBatteryOptimizations()
+        val auto = listOf(overlayOk, usageOk, panelRunning, batteryOpt).count { it }
+        val manual = getCheckedManual().size
+        val total = 4 + manualQuestions.size
+        return ((auto + manual) * 100 / total).coerceIn(0, 100)
+    }
+
+    private fun optimizationCard(p: Theme.Palette): LinearLayout {
+        val pct = calcPct()
+        val overlayOk = Settings.canDrawOverlays(this)
+        val usageOk = hasUsageStats()
+        val panelRunning = Prefs.isPanelRunning(this)
+        val batteryOpt = isIgnoringBatteryOptimizations()
+        val fps = if (ShizukuHelper.hasPermission()) {
+            val pkgNow = detector.getForegroundPackage()
+            if (pkgNow != null) ShizukuHelper.readFpsValue(pkgNow) else -1
+        } else -1
+
+        val rootCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = gradBg(p.cardBg, 0xFF0A1018.toInt(), p.border, 18)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
 
         val ring = ProgressRing(this, pct, p.accent, p.text, Theme.dim(p.accent, 0.25f)).apply {
@@ -233,6 +276,12 @@ class MainActivity : AppCompatActivity() {
             setTextColor(p.textDim)
             setPadding(0, dp(2), 0, 0)
         })
+        textCol.addView(TextView(this).apply {
+            text = if (fps > 0) "FPS: $fps" else "FPS: н/д"
+            textSize = 12f
+            setTextColor(p.textDim)
+            setPadding(0, dp(2), 0, 0)
+        })
         row.addView(textCol)
 
         row.addView(TextView(this).apply {
@@ -243,15 +292,27 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { showTips() }
         })
 
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = gradBg(p.cardBg, 0xFF0A1018.toInt(), p.border, 18)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(12) }
-            addView(row)
+        rootCard.addView(row)
+
+        // Чек-лист — ручные вопросы
+        val checked = getCheckedManual()
+        manualQuestions.forEachIndexed { i, q ->
+            val isChecked = checked.contains(i)
+            val item = TextView(this)
+            item.text = "${if (isChecked) "☑" else "☐"} $q"
+            item.textSize = 12f
+            item.setTextColor(if (isChecked) p.accent else p.textDim)
+            item.setPadding(0, dp(4), 0, dp(4))
+            item.setOnClickListener {
+                val newSet = checked.toMutableSet()
+                if (newSet.contains(i)) newSet.remove(i) else newSet.add(i)
+                saveCheckedManual(newSet)
+                buildUi()
+            }
+            rootCard.addView(item)
         }
+
+        return rootCard
     }
 
     private fun getTips(): List<String> {
@@ -263,7 +324,6 @@ class MainActivity : AppCompatActivity() {
         val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
         if (tempTenths > 400) tips.add("Телефон греется (${tempTenths / 10f}°C) — снизь яркость, сними чехол, не заряжай во время игры.")
-
         tips.add("Снизь яркость экрана в игре — меньше нагрев и стабильнее FPS.")
         tips.add("Играй на Wi-Fi 5 ГГц — ниже пинг и стабильнее соединение.")
         tips.add("Не заряжай телефон во время игры — меньше нагрев и троттлинг.")
@@ -447,11 +507,4 @@ class MainActivity : AppCompatActivity() {
         val appOps = getSystemService(APP_OPS_SERVICE) as android.app.AppOpsManager
         val mode = if (Build.VERSION.SDK_INT >= 29) {
             appOps.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(), packageName)
-        } else {
-            appOps.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(), packageName)
-        }
-        return mode == android.app.AppOpsManager.MODE_ALLOWED
-    }
-}
+                android.os.Proc

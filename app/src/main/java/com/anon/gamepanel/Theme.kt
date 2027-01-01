@@ -19,6 +19,7 @@ object Theme {
         val accent = when (Prefs.getTheme(ctx)) {
             Prefs.THEME_PURPLE -> 0xFFA855F7.toInt()
             Prefs.THEME_GREEN -> 0xFF22C55E.toInt()
+            Prefs.THEME_GRAY -> 0xFFE6E6E6.toInt()
             Prefs.THEME_CUSTOM -> Prefs.getCustomAccent(ctx)
             else -> 0xFF22D3EE.toInt()
         }

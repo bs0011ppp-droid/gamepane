@@ -4,6 +4,10 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.BatteryManager
@@ -12,7 +16,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,6 +23,38 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import java.net.InetSocketAddress
 import java.net.Socket
+
+class ProgressRing(context: Context, private var percent: Int, private val ringColor: Int, private val textColor: Int, private val bgColor: Int) : View(context) {
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val size = minOf(w, h)
+        val stroke = size * 0.12f
+        val r = (size - stroke) / 2f
+        rect.set(size / 2 - r, size / 2 - r, size / 2 + r, size / 2 + r)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = stroke
+        paint.color = bgColor
+        canvas.drawArc(rect, -90f, 360f, false, paint)
+
+        paint.color = ringColor
+        canvas.drawArc(rect, -90f, 360f * (percent / 100f), false, paint)
+
+        paint.style = Paint.Style.FILL
+        paint.color = textColor
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = size * 0.28f
+        val text = "$percent%"
+        val y = size / 2f - (paint.descent() + paint.ascent()) / 2f
+        canvas.drawText(text, size / 2f, y, paint)
+    }
+}
 
 class MainActivity : AppCompatActivity() {
 
@@ -106,7 +141,7 @@ class MainActivity : AppCompatActivity() {
         val overlayOk = Settings.canDrawOverlays(this)
         val usageOk = hasUsageStats()
         val pct = listOf(overlayOk, usageOk).count { it } * 50
-        root.addView(card(p, "⚡ Оптимизация", "$pct%\nOverlay: ${if (overlayOk) "вкл" else "выкл"} · UsageStats: ${if (usageOk) "вкл" else "выкл"}"))
+        root.addView(optimizationCard(p, pct, overlayOk, usageOk))
 
         root.addView(card(p, "🔋 Батарея", batteryInfo()))
 
@@ -144,6 +179,61 @@ class MainActivity : AppCompatActivity() {
         })
 
         setContentView(root)
+    }
+
+    private fun optimizationCard(p: Theme.Palette, pct: Int, overlayOk: Boolean, usageOk: Boolean): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+
+        val ring = ProgressRing(this, pct, p.accent, p.text, Theme.dim(p.accent, 0.25f)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84))
+        }
+        row.addView(ring)
+
+        val hz = try {
+            String.format("%.0f Гц", windowManager.defaultDisplay.refreshRate)
+        } catch (e: Exception) {
+            "н/д"
+        }
+
+        val textCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        textCol.addView(TextView(this).apply {
+            text = "⚡ Оптимизация"
+            textSize = 13f
+            setTextColor(p.accent)
+        })
+        textCol.addView(TextView(this).apply {
+            text = "Overlay: ${if (overlayOk) "вкл" else "выкл"} · UsageStats: ${if (usageOk) "вкл" else "выкл"}"
+            textSize = 13f
+            setTextColor(p.textDim)
+            setPadding(0, dp(4), 0, 0)
+        })
+        textCol.addView(TextView(this).apply {
+            text = "Экран: $hz"
+            textSize = 13f
+            setTextColor(p.textDim)
+            setPadding(0, dp(2), 0, 0)
+        })
+        row.addView(textCol)
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = gradBg(p.cardBg, 0xFF0A1018.toInt(), p.border, 18)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+            addView(row)
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, AdminActivity::class.java))
+            }
+        }
     }
 
     private fun deviceLine(): String = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"

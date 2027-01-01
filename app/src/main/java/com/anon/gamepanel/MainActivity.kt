@@ -1,11 +1,11 @@
 package com.anon.gamepanel
 
 import android.app.ActivityManager
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
@@ -13,9 +13,11 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -140,8 +142,11 @@ class MainActivity : AppCompatActivity() {
 
         val overlayOk = Settings.canDrawOverlays(this)
         val usageOk = hasUsageStats()
-        val pct = listOf(overlayOk, usageOk).count { it } * 50
-        root.addView(optimizationCard(p, pct, overlayOk, usageOk))
+        val panelRunning = Prefs.isPanelRunning(this)
+        val batteryOpt = isIgnoringBatteryOptimizations()
+        val pct = listOf(overlayOk, usageOk, panelRunning, batteryOpt).count { it } * 25
+
+        root.addView(optimizationCard(p, pct, overlayOk, usageOk, panelRunning, batteryOpt))
 
         root.addView(card(p, "🔋 Батарея", batteryInfo()))
 
@@ -181,7 +186,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
     }
 
-    private fun optimizationCard(p: Theme.Palette, pct: Int, overlayOk: Boolean, usageOk: Boolean): LinearLayout {
+    private fun optimizationCard(p: Theme.Palette, pct: Int, overlayOk: Boolean, usageOk: Boolean, panelRunning: Boolean, batteryOpt: Boolean): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -202,6 +207,7 @@ class MainActivity : AppCompatActivity() {
         val textCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         textCol.addView(TextView(this).apply {
             text = "⚡ Оптимизация"
@@ -210,17 +216,31 @@ class MainActivity : AppCompatActivity() {
         })
         textCol.addView(TextView(this).apply {
             text = "Overlay: ${if (overlayOk) "вкл" else "выкл"} · UsageStats: ${if (usageOk) "вкл" else "выкл"}"
-            textSize = 13f
+            textSize = 12f
             setTextColor(p.textDim)
             setPadding(0, dp(4), 0, 0)
         })
         textCol.addView(TextView(this).apply {
+            text = "Панель: ${if (panelRunning) "вкл" else "выкл"} · Батарея: ${if (batteryOpt) "ок" else "нет"}"
+            textSize = 12f
+            setTextColor(p.textDim)
+            setPadding(0, dp(2), 0, 0)
+        })
+        textCol.addView(TextView(this).apply {
             text = "Экран: $hz"
-            textSize = 13f
+            textSize = 12f
             setTextColor(p.textDim)
             setPadding(0, dp(2), 0, 0)
         })
         row.addView(textCol)
+
+        row.addView(TextView(this).apply {
+            text = "!"
+            textSize = 18f
+            setTextColor(p.accent)
+            setPadding(dp(8), 0, 0, 0)
+            setOnClickListener { showTips() }
+        })
 
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -230,9 +250,66 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12) }
             addView(row)
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, AdminActivity::class.java))
-            }
+        }
+    }
+
+    private fun getTips(): List<String> {
+        val tips = mutableListOf<String>()
+        if (!Settings.canDrawOverlays(this)) tips.add("Разреши показ поверх других окон — иначе панель не появится.")
+        if (!hasUsageStats()) tips.add("Разреши доступ к статистике использования — иначе игра не определится.")
+        if (!Prefs.isPanelRunning(this)) tips.add("Нажми «Запустить панель» — сейчас сервис не работает.")
+        if (!isIgnoringBatteryOptimizations()) tips.add("Исключи GamePanel из оптимизации батареи — сервис не будет убиваться.")
+        val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+        if (tempTenths > 400) tips.add("Телефон греется (${tempTenths / 10f}°C) — снизь яркость, сними чехол, не заряжай во время игры.")
+        if (tips.isEmpty()) tips.add("Всё в порядке — приятной игры.")
+        return tips
+    }
+
+    private fun showTips() {
+        val p = Theme.palette(this)
+        val dialog = Dialog(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = gradBg(p.cardBg, p.bg, p.accent, 20)
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+        }
+        box.addView(TextView(this).apply {
+            text = "💡 Советы"
+            textSize = 18f
+            setTextColor(p.accent)
+            setPadding(0, 0, 0, dp(10))
+        })
+        getTips().forEach { tip ->
+            box.addView(TextView(this).apply {
+                text = "• $tip"
+                textSize = 14f
+                setTextColor(p.text)
+                setPadding(0, dp(6), 0, dp(6))
+            })
+        }
+        box.addView(TextView(this).apply {
+            text = "ОК"
+            textSize = 15f
+            setTextColor(p.accent)
+            gravity = Gravity.END
+            setPadding(dp(12), dp(12), dp(12), 0)
+            setOnClickListener { dialog.dismiss() }
+        })
+        dialog.setContentView(box)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.88).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dialog.show()
+    }
+
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.isIgnoringBatteryOptimizations(packageName)
+        } catch (e: Exception) {
+            false
         }
     }
 

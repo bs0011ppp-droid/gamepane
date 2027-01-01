@@ -163,7 +163,7 @@ class OverlayService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = panelBg(p)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
         }
 
         val headerRow = LinearLayout(this).apply {
@@ -176,18 +176,18 @@ class OverlayService : Service() {
         }
         titleCol.addView(TextView(this).apply {
             text = "GamePanel"
-            textSize = 14f
+            textSize = 15f
             setTextColor(p.accent)
         })
         titleCol.addView(TextView(this).apply {
             text = "Сессия: $session"
-            textSize = 11f
+            textSize = 12f
             setTextColor(p.textDim)
         })
         headerRow.addView(titleCol)
         headerRow.addView(TextView(this).apply {
             text = "⚙"
-            textSize = 16f
+            textSize = 17f
             setTextColor(p.accent)
             setPadding(dp(8), 0, dp(8), 0)
             setOnClickListener {
@@ -197,7 +197,7 @@ class OverlayService : Service() {
         })
         headerRow.addView(TextView(this).apply {
             text = "×"
-            textSize = 18f
+            textSize = 19f
             setTextColor(p.text)
             setPadding(dp(4), 0, dp(4), 0)
             setOnClickListener { togglePanel() }
@@ -206,7 +206,7 @@ class OverlayService : Service() {
 
         root.addView(TextView(this).apply {
             text = "Игра: $pkg"
-            textSize = 11f
+            textSize = 12f
             setTextColor(p.textDim)
             setPadding(0, dp(4), 0, dp(6))
         })
@@ -215,7 +215,7 @@ class OverlayService : Service() {
             root.addView(TextView(this).apply {
                 text = "Ссылок нет. Добавь в админке."
                 setTextColor(p.textDim)
-                textSize = 13f
+                textSize = 14f
                 setPadding(0, dp(4), 0, dp(4))
             })
         } else {
@@ -224,14 +224,14 @@ class OverlayService : Service() {
                 root.addView(TextView(this).apply {
                     text = category
                     setTextColor(p.accent)
-                    textSize = 12f
+                    textSize = 13f
                     setPadding(0, dp(8), 0, dp(2))
                 })
                 items.forEach { link ->
                     root.addView(TextView(this).apply {
                         text = "▸ ${link.title}" + if (link.note.isNotBlank()) "\n   ${link.note}" else ""
                         setTextColor(p.text)
-                        textSize = 14f
+                        textSize = 15f
                         setPadding(0, dp(6), 0, dp(6))
                         setOnClickListener {
                             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url))
@@ -244,7 +244,7 @@ class OverlayService : Service() {
 
         root.addView(TextView(this).apply {
             text = "＋ Добавить"
-            textSize = 14f
+            textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(p.accent)
             setPadding(0, dp(10), 0, dp(4))
@@ -252,21 +252,21 @@ class OverlayService : Service() {
         })
 
         val lp = WindowManager.LayoutParams(
-            dp(230),
+            dp(280),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            x = -dp(230)
+            x = -dp(280)
             y = 0
         }
 
         panelView = root
         wm.addView(root, lp)
 
-        ObjectAnimator.ofInt(lp, "x", -dp(230), dp(48)).apply {
+        ObjectAnimator.ofInt(lp, "x", -dp(280), dp(56)).apply {
             duration = 180
             start()
             addListener(object : android.animation.AnimatorListenerAdapter() {

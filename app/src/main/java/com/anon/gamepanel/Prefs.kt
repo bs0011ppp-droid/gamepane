@@ -6,11 +6,18 @@ object Prefs {
     private const val NAME = "panel_prefs"
     private const val KEY_COLOR = "panel_color"
     private const val KEY_PIN = "admin_pin"
+    private const val KEY_THEME = "theme_id"
+    private const val KEY_ACCENT = "theme_accent"
+
     const val DEFAULT_PIN = "1297"
-    const val DEFAULT_COLOR = 0xFF1E1E2E.toInt()
+
+    const val THEME_CYAN = 0
+    const val THEME_PURPLE = 1
+    const val THEME_GREEN = 2
+    const val THEME_CUSTOM = 3
 
     fun getColor(ctx: Context): Int =
-        ctx.getSharedPreferences(NAME, 0).getInt(KEY_COLOR, DEFAULT_COLOR)
+        ctx.getSharedPreferences(NAME, 0).getInt(KEY_COLOR, 0xFF1E1E2E.toInt())
 
     fun setColor(ctx: Context, color: Int) =
         ctx.getSharedPreferences(NAME, 0).edit().putInt(KEY_COLOR, color).apply()
@@ -20,4 +27,16 @@ object Prefs {
 
     fun setPin(ctx: Context, pin: String) =
         ctx.getSharedPreferences(NAME, 0).edit().putString(KEY_PIN, pin).apply()
+
+    fun getTheme(ctx: Context): Int =
+        ctx.getSharedPreferences(NAME, 0).getInt(KEY_THEME, THEME_CYAN)
+
+    fun setTheme(ctx: Context, theme: Int) =
+        ctx.getSharedPreferences(NAME, 0).edit().putInt(KEY_THEME, theme).apply()
+
+    fun getCustomAccent(ctx: Context): Int =
+        ctx.getSharedPreferences(NAME, 0).getInt(KEY_ACCENT, 0xFF22D3EE.toInt())
+
+    fun setCustomAccent(ctx: Context, color: Int) =
+        ctx.getSharedPreferences(NAME, 0).edit().putInt(KEY_ACCENT, color).apply()
 }

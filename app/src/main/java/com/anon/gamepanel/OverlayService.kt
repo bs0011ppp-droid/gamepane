@@ -1,6 +1,5 @@
 package com.anon.gamepanel
 
-import android.animation.ObjectAnimator
 import android.app.*
 import android.content.*
 import android.graphics.Color
@@ -26,8 +25,8 @@ class OverlayService : Service() {
         super.onCreate()
         startForeground(1, buildNotification())
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        addChip()
         Prefs.setPanelRunning(this, true)
+        addChip()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -295,18 +294,6 @@ class OverlayService : Service() {
             setPadding(0, dp(6), 0, 0)
         }
         btnRow.addView(TextView(this).apply {
-            text = "Запустить панель"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(p.accent)
-            background = cardBg(p)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(4)
-            }
-            setOnClickListener { openPanel() }
-        })
-        btnRow.addView(TextView(this).apply {
             text = "Остановить"
             textSize = 12f
             gravity = Gravity.CENTER
@@ -314,9 +301,11 @@ class OverlayService : Service() {
             background = cardBg(p)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener { closePanel() }
+            setOnClickListener { stopSelf() }
         })
         root.addView(btnRow)
+
+        val scroll = ScrollView(this).apply { addView(root) }
 
         val lp = WindowManager.LayoutParams(
             dp(300),
@@ -330,18 +319,19 @@ class OverlayService : Service() {
             y = 0
         }
 
-        panelView = root
-        wm.addView(root, lp)
+        panelView = scroll
+        wm.addView(scroll, lp)
 
-        ObjectAnimator.ofInt(lp, "x", -dp(300), dp(56)).apply {
+        android.animation.ValueAnimator.ofInt(-dp(300), dp(56)).apply {
             duration = 180
-            start()
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (panelView != null) wm.updateViewLayout(root, lp)
+            addUpdateListener {
+                if (panelView === scroll) {
+                    lp.x = it.animatedValue as Int
+                    wm.updateViewLayout(scroll, lp)
                 }
-            })
-        }.start()
+            }
+            start()
+        }
     }
 
     private fun overlayCard(p: Theme.Palette, icon: String, title: String, value: String): LinearLayout {

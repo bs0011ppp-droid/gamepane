@@ -310,8 +310,7 @@ class OverlayService : Service() {
             details = batteryDetails()))
         root.addView(overlayCard(p, "💡", "Советы и настройки", "Нажми, чтобы открыть",
             details = Games.tips(game)))
-        root.addView(overlayCard(p, "🧩", "Моды для этой игры", "Найдено: ${links.size}",
-            details = "Найдено: ${links.size}\nСписок модов в разработке"))
+                root.addView(Catalog.card(this, p, game))
         root.addView(overlayCard(p, "📱", "Устройство", "${Build.MANUFACTURER} ${Build.MODEL}",
             details = "${Build.MANUFACTURER} ${Build.MODEL}\nAndroid ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"))
         root.addView(overlayCard(p, "📶", "Система", systemInfoShort(),

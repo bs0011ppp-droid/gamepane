@@ -18,7 +18,19 @@ class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private lateinit var chipView: View
     private var panelView: View? = null
-    private val detector by lazy { GameDetector(this) }
+    private var panelLp: WindowManager.LayoutParams? = null
+    private var progress = 0f
+    private var animator: android.animation.ValueAnimator? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tracker = object : Runnable {
+        override fun run() {
+            try {
+                Games.update(this@OverlayService)
+            } catch (e: Exception) {
+            }
+            handler.postDelayed(this, 2000)
+        }
+    }
     private val db by lazy { Db(this) }
 
     override fun onCreate() {
@@ -27,6 +39,7 @@ class OverlayService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         Prefs.setPanelRunning(this, true)
         addChip()
+        handler.post(tracker)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -131,43 +144,44 @@ class OverlayService : Service() {
         }
 
         chip.setOnTouchListener(object : View.OnTouchListener {
-            private var initialX = 0
-            private var initialY = 0
+            private var startY = 0
             private var touchX = 0f
             private var touchY = 0f
-            private var moved = false
-            private var swiped = false
+            private var base = 0f
+            private var mode = 0 // 0 тап, 1 свайп панели, 2 перенос язычка
 
             override fun onTouch(v: View, e: MotionEvent): Boolean {
-                when (e.action) {
+                val dx = e.rawX - touchX
+                val dy = e.rawY - touchY
+                when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        initialX = lp.x
-                        initialY = lp.y
+                        startY = lp.y
                         touchX = e.rawX
                         touchY = e.rawY
-                        moved = false
-                        swiped = false
-                        return true
+                        mode = 0
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        val dx = e.rawX - touchX
-                        val dy = e.rawY - touchY
-                        if (!swiped && abs(dy) < dp(40)) {
-                            if (dx > dp(60)) { swiped = true; openPanel(); return true }
-                            if (dx < -dp(60)) { swiped = true; closePanel(); return true }
+                        if (mode == 0 && (abs(dx) > dp(10) || abs(dy) > dp(10))) {
+                            mode = if (abs(dx) > abs(dy)) 1 else 2
+                            if (mode == 1) {
+                                showPanel()
+                                animator?.cancel()
+                                base = progress
+                            }
                         }
-                        if (dx * dx + dy * dy > dp(10) * dp(10)) moved = true
-                        lp.x = initialX + dx.toInt()
-                        lp.y = initialY + dy.toInt()
-                        wm.updateViewLayout(chip, lp)
-                        return true
+                        if (mode == 1) setProgress(base + dx / dp(220))
+                        if (mode == 2) {
+                            lp.y = startY + dy.toInt()
+                            wm.updateViewLayout(chip, lp)
+                        }
                     }
                     MotionEvent.ACTION_UP -> {
-                        if (!moved && !swiped) togglePanel()
-                        return true
+                        if (mode == 0) togglePanel()
+                        if (mode == 1) settle(dx)
                     }
+                    MotionEvent.ACTION_CANCEL -> if (mode == 1) settle(0f)
                 }
-                return false
+                return true
             }
         })
 
@@ -186,12 +200,16 @@ class OverlayService : Service() {
         }
     }
 
-    private fun openPanel() {
+    private fun showPanel() {
         if (panelView != null) return
         val p = Theme.palette(this)
-        val pkg = detector.getForegroundPackage() ?: "*"
-        val links = db.getForPackage(pkg)
-        val session = detector.getSessionText()
+        try {
+            Games.update(this)
+        } catch (e: Exception) {
+        }
+        val game = Games.current
+        val links = db.getForPackage(game ?: "*")
+        val session = Games.format(Games.sessionMs())
         val pct = calcPct()
 
         val root = LinearLayout(this).apply {
@@ -209,15 +227,21 @@ class OverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         titleCol.addView(TextView(this).apply {
-            text = "GamePanel"
+            text = if (game != null) Games.label(this@OverlayService, game) else "GamePanel"
             textSize = 16f
             setTextColor(p.accent)
         })
         titleCol.addView(TextView(this).apply {
-            text = "Сессия: $session"
+            text = if (game != null) "Сессия: $session" else "Игра не запущена"
             textSize = 12f
             setTextColor(p.textDim)
         })
+        if (game != null) {
+            headerRow.addView(ImageView(this).apply {
+                setImageDrawable(Games.icon(this@OverlayService, game))
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) }
+            })
+        }
         headerRow.addView(titleCol)
         headerRow.addView(TextView(this).apply {
             text = "⚙"
@@ -234,11 +258,9 @@ class OverlayService : Service() {
             textSize = 20f
             setTextColor(p.text)
             setPadding(dp(4), 0, dp(4), 0)
-            setOnClickListener { closePanel() }
+            setOnClickListener { animateTo(0f) }
         })
         root.addView(headerRow)
-
-        root.addView(overlayCard(p, "🎮", "Сейчас в игре", if (pkg != "*") pkg else "Не определено"))
 
         val optRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -284,10 +306,16 @@ class OverlayService : Service() {
         optRow.addView(optCol)
         root.addView(optRow)
 
-        root.addView(overlayCard(p, "🔋", "Батарея", batteryInfoShort()))
-        root.addView(overlayCard(p, "🧩", "Моды для этой игры", "Найдено: ${links.size}"))
-        root.addView(overlayCard(p, "📱", "Устройство", "${Build.MANUFACTURER} ${Build.MODEL}"))
-        root.addView(overlayCard(p, "📶", "Система", systemInfoShort()))
+        root.addView(overlayCard(p, "🔋", "Батарея", batteryInfoShort(),
+            details = batteryDetails()))
+        root.addView(overlayCard(p, "💡", "Советы и настройки", "Нажми, чтобы открыть",
+            details = Games.tips(game)))
+        root.addView(overlayCard(p, "🧩", "Моды для этой игры", "Найдено: ${links.size}",
+            details = "Найдено: ${links.size}\nСписок модов в разработке"))
+        root.addView(overlayCard(p, "📱", "Устройство", "${Build.MANUFACTURER} ${Build.MODEL}",
+            details = "${Build.MANUFACTURER} ${Build.MODEL}\nAndroid ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"))
+        root.addView(overlayCard(p, "📶", "Система", systemInfoShort(),
+            details = systemDetails()))
 
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -305,36 +333,137 @@ class OverlayService : Service() {
         })
         root.addView(btnRow)
 
-        val scroll = ScrollView(this).apply { addView(root) }
+        val recent = Games.history(this).filter { it.pkg != game }
+        if (recent.isNotEmpty()) {
+            root.addView(TextView(this).apply {
+                text = "Недавние"
+                textSize = 11f
+                setTextColor(p.textDim)
+                setPadding(0, dp(8), 0, dp(4))
+            })
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            recent.take(4).forEach { item ->
+                row.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(ImageView(this@OverlayService).apply {
+                        setImageDrawable(Games.icon(this@OverlayService, item.pkg))
+                        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                    })
+                    addView(TextView(this@OverlayService).apply {
+                        text = Games.format(item.durationMs)
+                        textSize = 10f
+                        setTextColor(p.textDim)
+                    })
+                })
+            }
+            root.addView(row)
+        }
+
+        val scroll = SwipeScroll(this).apply { addView(root) }
+        val screen = resources.displayMetrics
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(dp(300), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
 
         val lp = WindowManager.LayoutParams(
             dp(300),
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            minOf(root.measuredHeight, screen.heightPixels - dp(32)),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             x = -dp(300)
-            y = 0
         }
 
         panelView = scroll
+        panelLp = lp
+        progress = 0f
         wm.addView(scroll, lp)
+    }
 
-        android.animation.ValueAnimator.ofInt(-dp(300), dp(56)).apply {
+    private fun setProgress(value: Float) {
+        val view = panelView ?: return
+        val lp = panelLp ?: return
+        progress = value.coerceIn(0f, 1f)
+        lp.x = -dp(300) + (progress * dp(356)).toInt()
+        view.alpha = progress
+        wm.updateViewLayout(view, lp)
+    }
+
+    private fun animateTo(target: Float) {
+        animator?.cancel()
+        animator = android.animation.ValueAnimator.ofFloat(progress, target).apply {
             duration = 180
-            addUpdateListener {
-                if (panelView === scroll) {
-                    lp.x = it.animatedValue as Int
-                    wm.updateViewLayout(scroll, lp)
+            addUpdateListener { setProgress(it.animatedValue as Float) }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
                 }
-            }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (!cancelled && target == 0f) closePanel()
+                }
+            })
             start()
         }
     }
 
-    private fun overlayCard(p: Theme.Palette, icon: String, title: String, value: String): LinearLayout {
+    // Быстрый свайп решает по направлению, медленный по середине пути
+    private fun settle(dx: Float) {
+        val target = when {
+            dx > dp(60) -> 1f
+            dx < -dp(60) -> 0f
+            progress > 0.5f -> 1f
+            else -> 0f
+        }
+        animateTo(target)
+    }
+
+    // Панель: вертикально прокручивается, свайпом влево закрывается
+    private inner class SwipeScroll(ctx: Context) : ScrollView(ctx) {
+        private var downX = 0f
+        private var downY = 0f
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                downX = ev.rawX
+                downY = ev.rawY
+            }
+            val dx = ev.rawX - downX
+            if (ev.actionMasked == MotionEvent.ACTION_MOVE &&
+                dx < -dp(16) && abs(dx) > abs(ev.rawY - downY)) {
+                animator?.cancel()
+                return true
+            }
+            return super.onInterceptTouchEvent(ev)
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            val dx = ev.rawX - downX
+            val horizontal = dx < -dp(16) && abs(dx) > abs(ev.rawY - downY)
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> if (horizontal) {
+                    setProgress(1f + dx / dp(220))
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (progress < 1f) {
+                    settle(dx)
+                    return true
+                }
+            }
+            return super.onTouchEvent(ev)
+        }
+    }
+
+    private fun overlayCard(
+        p: Theme.Palette, icon: String, title: String, value: String,
+        details: String? = null, onClick: (() -> Unit)? = null
+    ): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -361,18 +490,29 @@ class OverlayService : Service() {
             textSize = 11f
             setTextColor(p.accent)
         })
-        col.addView(TextView(this).apply {
+        val valueView = TextView(this).apply {
             text = value
             textSize = 13f
             setTextColor(p.text)
-        })
+        }
+        col.addView(valueView)
         row.addView(col)
-        row.addView(TextView(this).apply {
+        val arrow = TextView(this).apply {
             text = "›"
             textSize = 16f
             setTextColor(p.accent)
             setPadding(dp(4), 0, 0, 0)
-        })
+        }
+        row.addView(arrow)
+        row.setOnClickListener {
+            if (onClick != null) {
+                onClick()
+            } else if (details != null) {
+                val open = valueView.text.toString() == value
+                valueView.text = if (open) details else value
+                arrow.rotation = if (open) 90f else 0f
+            }
+        }
         return row
     }
 
@@ -381,11 +521,30 @@ class OverlayService : Service() {
         val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
-        val temp = if (tempTenths > 0) String.format("%.1f°C", tempTenths / 10f) else "н/д"
+           val temp = if (tempTenths > 0) String.format("%.1f°C", tempTenths / 10f) else "н/д"
         return "$level% · $temp"
     }
 
-    private fun systemInfoShort(): String {
+    private fun batteryDetails(): String {
+        val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val status = when (intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> "заряжается"
+            BatteryManager.BATTERY_STATUS_FULL -> "полная"
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> "разряжается"
+            else -> "—"
+        }
+        val volts = (intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0) / 1000f
+        return "${batteryInfoShort()}\nСостояние: $status\nНапряжение: ${String.format("%.2f В", volts)}"
+    }
+
+    private fun systemDetails(): String {
+        val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(mi)
+        val gb = 1024.0 * 1024.0 * 1024.0
+        val ram = String.format("RAM свободно: %.2f из %.2f ГБ", mi.availMem / gb, mi.totalMem / gb)
+        return "${systemInfoShort()}\n$ram"
+    }    private fun systemInfoShort(): String {
         val wmLocal = getSystemService(WINDOW_SERVICE) as WindowManager
         val hz = try {
             String.format("%.0f Гц", wmLocal.defaultDisplay.refreshRate)
@@ -398,16 +557,26 @@ class OverlayService : Service() {
     private fun closePanel() {
         panelView?.let { wm.removeView(it) }
         panelView = null
+        panelLp = null
+        progress = 0f
         refreshChip()
     }
 
     private fun togglePanel() {
-        if (panelView != null) closePanel() else openPanel()
+        if (panelView != null) {
+            animateTo(0f)
+        } else {
+            showPanel()
+            animateTo(1f)
+        }
     }
 
     override fun onDestroy() {
         Prefs.setPanelRunning(this, false)
         super.onDestroy()
+        handler.removeCallbacks(tracker)
+        animator?.cancel()
+        Games.finish(this)
         if (::chipView.isInitialized) wm.removeView(chipView)
         panelView?.let { wm.removeView(it) }
     }
